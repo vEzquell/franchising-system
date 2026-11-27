@@ -12,6 +12,11 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class Franchise extends Model
 {
+    public static function stickerNumberFrom(string $franchiseNumber): ?string
+    {
+        return preg_match('/[0-9]+$/', $franchiseNumber, $matches) === 1 ? $matches[0] : null;
+    }
+
     protected $fillable = [
         'franchise_number',
         'status',

@@ -11,6 +11,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -29,7 +30,16 @@ class FranchiseTransactionService
             }
 
             if ($status === 'approved') {
-                if (TransactionType::hasBuiltInWorkflow($transaction->transaction_type)) {
+                if ($transaction->requirements_only && $transaction->attachments()->whereNull('franchise_ownership_id')->exists()) {
+                    $ownershipId = $transaction->attachmentOwnershipId();
+                    if ($ownershipId === null) {
+                        throw ValidationException::withMessages(['status' => 'Assign exactly one franchise owner for the filing date before approving its attachments.']);
+                    }
+
+                    $transaction->attachments()->whereNull('franchise_ownership_id')
+                        ->update(['franchise_ownership_id' => $ownershipId]);
+                }
+                if (! $transaction->requirements_only && TransactionType::hasBuiltInWorkflow($transaction->transaction_type)) {
                     $this->applyCertificateDates($franchise, $transaction);
                 }
                 if ($transfer = $transaction->amendment?->transfer) {
@@ -39,7 +49,11 @@ class FranchiseTransactionService
                 if ($transaction->substitution) {
                     app(VehicleService::class)->substitute($franchise, $transaction->substitution);
                 }
-                $transaction->approved_at = now();
+                $approvedAt = now();
+                if ($transaction->type?->releasesSticker()) {
+                    $this->releaseSticker($franchise, $approvedAt, $actor);
+                }
+                $transaction->approved_at = $approvedAt;
                 $transaction->approved_by = $actor->id;
             } else {
                 $transaction->processed_by = $actor->id;
@@ -48,6 +62,43 @@ class FranchiseTransactionService
             $transaction->status = $status;
             $transaction->save();
         });
+    }
+
+    private function releaseSticker(Franchise $franchise, Carbon $approvedAt, User $actor): void
+    {
+        $year = $approvedAt->copy()->setTimezone('Asia/Manila')->year;
+        $stickers = DB::table('franchise_stickers')->where('franchise_id', $franchise->id)->where('year', $year);
+
+        if ((clone $stickers)->where('status', 'released')->exists()) {
+            return;
+        }
+
+        $number = Franchise::stickerNumberFrom($franchise->franchise_number);
+        if ($number === null) {
+            throw ValidationException::withMessages(['status' => 'The franchise number must end in digits before a sticker can be released.']);
+        }
+
+        $latestSticker = $stickers->latest('id')->lockForUpdate()->first(['id', 'status']);
+        $release = [
+            'sticker_number' => $number,
+            'status' => 'released',
+            'released_at' => $approvedAt,
+            'released_by' => $actor->id,
+            'updated_at' => $approvedAt,
+        ];
+
+        if ($latestSticker?->status === 'pending_release') {
+            DB::table('franchise_stickers')->where('id', $latestSticker->id)->update($release);
+
+            return;
+        }
+
+        DB::table('franchise_stickers')->insert($release + [
+            'franchise_id' => $franchise->id,
+            'year' => $year,
+            'replaces_sticker_id' => $latestSticker?->id,
+            'created_at' => $approvedAt,
+        ]);
     }
 
     private function applyCertificateDates(Franchise $franchise, FranchiseTransaction $transaction): void
@@ -142,10 +193,6 @@ class FranchiseTransactionService
                 'document_name' => $requirement->name,
                 'document_type' => 'Requirement',
             ];
-        }
-
-        if (count($uploads) !== $requirements->count()) {
-            throw ValidationException::withMessages(["filings.{$filingIndex}.attachments" => 'Attach a file for each requirement. If the requirements have changed, refresh the page and try again.']);
         }
 
         return $uploads;

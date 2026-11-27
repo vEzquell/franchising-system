@@ -1,7 +1,7 @@
 <script setup>
 import { computed, inject, reactive, ref } from 'vue'
 import { Head } from '@inertiajs/vue3'
-import { ClipboardList, Pencil, Plus, X } from 'lucide-vue-next'
+import { ClipboardList, Pencil, Plus, Trash2, X } from 'lucide-vue-next'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
 import http from '@/lib/http'
 
@@ -18,13 +18,15 @@ const visibleRequirements = computed(() => requirements.value
     .sort((first, second) => first.name.localeCompare(second.name)))
 const dialog = ref(null)
 const editingId = ref(null)
+const deleting = ref(false)
 const form = reactive({ transaction_type: '', name: '', description: '' })
 const errors = ref({})
 const saveError = ref('')
 const saving = ref(false)
 const notice = ref('')
 
-function openForm(requirement = null) {
+function openForm(requirement = null, deleteRequirement = false) {
+    deleting.value = deleteRequirement
     editingId.value = requirement?.id ?? null
     Object.assign(form, {
         transaction_type: requirement?.transaction_type ?? selectedType.value,
@@ -47,6 +49,13 @@ async function save() {
     errors.value = {}
     saveError.value = ''
     try {
+        if (deleting.value) {
+            const { data } = await http.delete(route('requirements.destroy', editingId.value))
+            requirements.value = requirements.value.filter(requirement => requirement.id !== editingId.value)
+            notice.value = data.message
+            dialog.value.close()
+            return
+        }
         const url = editingId.value ? route('requirements.update', editingId.value) : route('requirements.store')
         const { data } = await http.post(url, { ...form })
         requirements.value = [...requirements.value.filter(requirement => requirement.id !== data.requirement.id), data.requirement]
@@ -55,7 +64,7 @@ async function save() {
         dialog.value.close()
     } catch (error) {
         if (error.response?.status === 422) errors.value = error.response.data.errors ?? {}
-        else saveError.value = 'Unable to save the requirement. Please try again.'
+        else saveError.value = deleting.value ? 'Unable to delete the requirement. Please try again.' : 'Unable to save the requirement. Please try again.'
     } finally {
         saving.value = false
     }
@@ -100,9 +109,14 @@ async function save() {
                                 <th scope="row" class="px-5 py-3 font-semibold break-words text-slate-800">{{ requirement.name }}</th>
                                 <td class="whitespace-pre-line px-5 py-3 break-words text-slate-600">{{ requirement.description || '—' }}</td>
                                 <td class="px-5 py-3 text-right">
-                                    <button type="button" :aria-label="`Edit ${requirement.name}`" class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 px-3 py-1.5 font-medium text-[#0D47A1] hover:bg-blue-100" @click="openForm(requirement)">
-                                        <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
-                                    </button>
+                                    <div class="flex flex-wrap justify-end gap-2">
+                                        <button type="button" :aria-label="`Edit ${requirement.name}`" class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 px-3 py-1.5 font-medium text-[#0D47A1] hover:bg-blue-100" @click="openForm(requirement)">
+                                            <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
+                                        </button>
+                                        <button type="button" :aria-label="`Delete ${requirement.name}`" class="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 font-medium text-red-700 hover:bg-red-50" @click="openForm(requirement, true)">
+                                            <Trash2 aria-hidden="true" class="h-3.5 w-3.5" /> Delete
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                         </tbody>
@@ -118,11 +132,12 @@ async function save() {
         <dialog ref="dialog" aria-labelledby="requirement-form-title" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl border border-blue-200 bg-white shadow-xl backdrop:bg-black/50" @cancel.prevent="closeForm">
             <form class="space-y-4 p-5" @submit.prevent="save">
                 <div class="flex items-center justify-between gap-3">
-                    <h2 id="requirement-form-title" class="text-lg font-bold text-[#0D47A1]">{{ editingId ? 'Edit requirement' : 'Add requirement' }}</h2>
+                    <h2 id="requirement-form-title" class="text-lg font-bold text-[#0D47A1]">{{ deleting ? 'Delete requirement' : editingId ? 'Edit requirement' : 'Add requirement' }}</h2>
                     <button type="button" :disabled="saving" aria-label="Close requirement form" class="rounded-lg p-2 hover:bg-blue-50 disabled:opacity-50" @click="closeForm"><X aria-hidden="true" class="h-5 w-5" /></button>
                 </div>
                 <p v-if="saveError" role="alert" class="text-sm text-red-700">{{ saveError }}</p>
-                <fieldset :disabled="saving" class="space-y-4">
+                <p v-if="deleting" class="break-words text-sm text-slate-700">Remove “{{ form.name }}” from future filings? Existing uploaded files will still be available on their records.</p>
+                <fieldset v-else :disabled="saving" class="space-y-4">
                     <div>
                         <label for="requirement-type" class="mb-2 block text-sm font-medium">Transaction type</label>
                         <select id="requirement-type" v-model="form.transaction_type" required aria-describedby="requirement-type-error" :aria-invalid="!!errors.transaction_type" class="w-full rounded-lg border border-blue-300 bg-white px-3 py-2.5 text-sm">
@@ -143,7 +158,8 @@ async function save() {
                 </fieldset>
                 <div class="flex justify-end gap-3 border-t border-blue-100 pt-4">
                     <button type="button" :disabled="saving" class="rounded-lg border border-slate-200 px-4 py-2 text-sm disabled:opacity-50" @click="closeForm">Cancel</button>
-                    <button type="submit" :disabled="saving" class="rounded-lg bg-[#0D47A1] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-50">{{ saving ? 'Saving...' : 'Save requirement' }}</button>
+                    <button v-if="deleting" type="submit" :disabled="saving" class="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50">{{ saving ? 'Deleting...' : 'Delete requirement' }}</button>
+                    <button v-else type="submit" :disabled="saving" class="rounded-lg bg-[#0D47A1] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-50">{{ saving ? 'Saving...' : 'Save requirement' }}</button>
                 </div>
             </form>
         </dialog>

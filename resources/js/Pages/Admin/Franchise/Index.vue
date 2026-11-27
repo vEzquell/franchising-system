@@ -34,7 +34,11 @@
     const formatDate = value => {
         if (!value) return 'Not set'
         const date = new Date(`${value.slice(0, 10)}T00:00:00`)
-        return Number.isNaN(date.getTime()) ? 'Not set' : date.toLocaleDateString()
+        return Number.isNaN(date.getTime()) ? 'Not set' : date.toLocaleDateString('en-US', {
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric',
+        })
     }
 
     async function loadFranchises(page = 1) {

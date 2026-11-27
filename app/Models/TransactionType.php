@@ -49,6 +49,11 @@ class TransactionType extends Model
         return is_string($code) && array_key_exists($code, self::BUILT_IN_TYPES);
     }
 
+    public function releasesSticker(): bool
+    {
+        return strcasecmp($this->name, 'Sticker') === 0;
+    }
+
     public function requirements(): HasMany
     {
         return $this->hasMany(Requirement::class, 'transaction_type');

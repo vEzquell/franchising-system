@@ -33,4 +33,11 @@ class RequirementController extends Controller
 
         return response()->json(['requirement' => $requirement, 'message' => 'Requirement updated.']);
     }
+
+    public function destroy(Requirement $requirement): JsonResponse
+    {
+        $requirement->delete();
+
+        return response()->json(['message' => 'Requirement deleted.']);
+    }
 }

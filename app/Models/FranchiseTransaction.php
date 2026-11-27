@@ -36,13 +36,11 @@ class FranchiseTransaction extends Model
 
     public function nextStatuses(): array
     {
-        $statuses = match ($this->status) {
+        return match ($this->status) {
             'pending' => ['under_review', 'approved', 'rejected', 'cancelled'],
             'under_review' => ['approved', 'rejected', 'cancelled'],
             default => [],
         };
-
-        return $this->requirements_only ? array_values(array_diff($statuses, ['approved'])) : $statuses;
     }
 
     public function attachmentOwnershipId(): ?int

@@ -22,7 +22,7 @@ const errorMessage = ref('')
 const saving = ref(false)
 const scanOpen = ref(false)
 const scannedRequirement = ref(null)
-const stepLabels = ['Transaction types', 'Franchise', 'Required attachments']
+const stepLabels = ['Transaction types', 'Franchise', 'Requirement attachments']
 const acceptedTypes = ['application/pdf', 'image/jpeg', 'image/png']
 const maxFileSize = 5 * 1024 * 1024
 const maxTotalSize = 6 * 1024 * 1024
@@ -100,11 +100,6 @@ function saveScan([file]) {
     if (file && setFile(scannedRequirement.value, file)) scanOpen.value = false
 }
 
-function attachmentError(typeIndex, index) {
-    return errors.value[`filings.${typeIndex}.attachments.${index}.file`]
-        ?? errors.value[`filings.${typeIndex}.attachments.${index}.requirement_id`]
-}
-
 async function submit() {
     if (saving.value || !selectedTypes.value.length) return
     if (step.value === 1 || (step.value === 2 && franchise.value)) {
@@ -115,23 +110,20 @@ async function submit() {
 
     errors.value = {}
     errorMessage.value = ''
-    const missing = selectedRequirements.value.filter(requirement => !files.value[requirement.id])
-    if (missing.length) {
-        for (const requirement of missing) fileErrors.value[requirement.id] = 'Attach this required document.'
-        return
-    }
-    if (selectedRequirements.value.reduce((total, requirement) => total + files.value[requirement.id].size, 0) > maxTotalSize) {
+    if (selectedRequirements.value.reduce((total, requirement) => total + (files.value[requirement.id]?.size ?? 0), 0) > maxTotalSize) {
         errorMessage.value = 'Attachments must total no more than 6 MB per submission.'
         return
     }
 
     const payload = new FormData()
     payload.append('franchise_id', franchise.value.id)
+    const submittedRequirements = selectedTypes.value.map(type => type.requirements.filter(requirement => files.value[requirement.id]))
     selectedTypes.value.forEach((type, typeIndex) => {
         const prefix = `filings[${typeIndex}]`
         payload.append(`${prefix}[transaction_type]`, type.value)
-        type.requirements.forEach((requirement, index) => {
+        submittedRequirements[typeIndex].forEach((requirement, index) => {
             const attachment = `${prefix}[attachments][${index}]`
+            delete fileErrors.value[requirement.id]
             payload.append(`${attachment}[requirement_id]`, requirement.id)
             payload.append(`${attachment}[file]`, files.value[requirement.id])
         })
@@ -145,6 +137,13 @@ async function submit() {
     } catch (error) {
         if (error.response?.status === 422) {
             errors.value = Object.fromEntries(Object.entries(error.response.data.errors ?? {}).map(([field, messages]) => [field, messages[0]]))
+            submittedRequirements.forEach((requirements, typeIndex) => {
+                requirements.forEach((requirement, index) => {
+                    const field = `filings.${typeIndex}.attachments.${index}`
+                    const message = errors.value[`${field}.file`] ?? errors.value[`${field}.requirement_id`]
+                    if (message) fileErrors.value[requirement.id] = message
+                })
+            })
             if (errors.value.franchise_id) await goToStep(2)
             else if (typeErrors.value.length || Object.keys(errors.value).some(field => /^filings\.\d+$/.test(field))) await goToStep(1)
             errorMessage.value = errors.value.filings ?? 'Check the highlighted fields and try again.'
@@ -187,7 +186,7 @@ async function submit() {
                         <div v-for="(type, typeIndex) in selectedTypes" :key="type.value" class="space-y-3 rounded-lg border border-blue-100 p-4">
                             <h3 class="text-sm font-semibold text-[#0D47A1]">{{ type.label }}</h3>
                             <p v-if="!type.requirements.length" class="text-sm text-gray-600">No requirements are configured for this type.</p>
-                            <div v-for="(requirement, index) in type.requirements" :key="requirement.id" class="space-y-2 border-t border-blue-50 pt-3 text-sm">
+                            <div v-for="requirement in type.requirements" :key="requirement.id" class="space-y-2 border-t border-blue-50 pt-3 text-sm">
                                 <p class="font-medium text-gray-800">{{ requirement.name }}</p>
                                 <p v-if="requirement.description" class="whitespace-pre-line text-gray-600">{{ requirement.description }}</p>
                                 <div class="flex flex-wrap items-center gap-2">
@@ -204,13 +203,13 @@ async function submit() {
                                     <span class="break-all">{{ files[requirement.id].name }}</span>
                                     <button type="button" class="text-red-700 underline" :aria-label="`Remove ${requirement.name} for ${type.label}`" @click="remove(requirement.id)">Remove</button>
                                 </div>
-                                <p v-if="fileErrors[requirement.id] || attachmentError(typeIndex, index)" role="alert" class="text-xs text-red-600">
-                                    {{ fileErrors[requirement.id] || attachmentError(typeIndex, index) }}
+                                <p v-if="fileErrors[requirement.id]" role="alert" class="text-xs text-red-600">
+                                    {{ fileErrors[requirement.id] }}
                                 </p>
                             </div>
                             <p v-if="errors[`filings.${typeIndex}.attachments`]" role="alert" class="text-sm text-red-600">{{ errors[`filings.${typeIndex}.attachments`] }}</p>
                         </div>
-                        <p v-if="selectedRequirements.length" class="text-xs text-gray-500">PDF, JPG, or PNG. Up to 5 MB per file and 6 MB per submission.</p>
+                        <p v-if="selectedRequirements.length" class="text-xs text-gray-500">You can submit with missing attachments. PDF, JPG, or PNG. Up to 5 MB per file and 6 MB per submission.</p>
                         <p class="text-xs text-gray-500">Each selected type is filed as a pending transaction. Its documents stay with that transaction for review.</p>
                     </template>
                 </fieldset>

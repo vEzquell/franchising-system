@@ -11,6 +11,7 @@ const transaction = ref(null)
 const loading = ref(false)
 const errorMessage = ref('')
 const nextStatuses = ref([])
+const releasesSticker = ref(false)
 const selectedStatus = ref('')
 const saving = ref(false)
 const statusError = ref('')
@@ -29,6 +30,7 @@ async function load() {
         if (!current.signal.aborted) {
             transaction.value = data.transaction
             nextStatuses.value = data.next_statuses
+            releasesSticker.value = data.releases_sticker
         }
     } catch (error) { if (!current.signal.aborted) errorMessage.value = 'Unable to load transaction.' }
     finally { if (request === current) loading.value = false }
@@ -66,7 +68,6 @@ onBeforeUnmount(() => request?.abort())
                 <p><strong>Approved by:</strong> {{ transaction.approver?.name ?? (transaction.status === 'approved' ? 'Unknown' : '—') }}</p>
                 <p v-if="transaction.remarks" class="whitespace-pre-line break-words"><strong>Remarks:</strong> {{ transaction.remarks }}</p>
                 <p v-if="transaction.certificate_issue_date"><strong>Requested certificate issue date</strong> {{ transaction.certificate_issue_date }}</p>
-                <p v-if="transaction.requirements_only && ['pending', 'under_review'].includes(transaction.status)" class="rounded-lg bg-blue-50 p-3 text-slate-700">Filed documents are available below. Approval is handled separately.</p>
                 <form v-if="nextStatuses.length" class="space-y-2 rounded-lg border border-blue-100 p-3" @submit.prevent="updateStatus">
                     <label for="next-transaction-status" class="block font-semibold">Change status</label>
                     <div class="flex flex-wrap gap-2">
@@ -76,7 +77,10 @@ onBeforeUnmount(() => request?.abort())
                         </select>
                         <button type="submit" :disabled="saving || !selectedStatus" class="rounded-lg bg-[#0D47A1] px-3 py-2 font-semibold text-white disabled:opacity-50">{{ saving ? 'Saving...' : 'Update status' }}</button>
                     </div>
-                    <p v-if="selectedStatus === 'approved'" class="text-gray-600">
+                    <p v-if="selectedStatus === 'approved' && releasesSticker" class="text-gray-600">
+                        Approval records the sticker release for the current year.
+                    </p>
+                    <p v-else-if="selectedStatus === 'approved' && !transaction.requirements_only" class="text-gray-600">
                         Approval updates the franchise certificate dates.
                         <template v-if="transaction.amendment?.transfer">The ownership transfer<template v-if="transaction.substitution"> and vehicle replacement</template> will take effect on the transfer date.</template>
                     </p>

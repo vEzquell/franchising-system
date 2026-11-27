@@ -12,6 +12,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
@@ -112,14 +113,16 @@ test('a renewal records the reviewer and approver separately', function () {
         ->and($franchise->expiration_date->toDateString())->toBe('2027-11-17');
 });
 
-test('multiple transaction types are filed with their own required documents and no workflow details', function () {
+test('multiple transaction types can be filed with partial or missing requirement attachments', function () {
     Storage::fake('local');
     $this->staff->givePermissionTo(Permission::create(['name' => 'process transactions', 'guard_name' => 'web']));
     $franchise = Franchise::create(['franchise_number' => 'F-FILING', 'date_issued' => today()->subYear(), 'expiration_date' => today()]);
     $owner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
     $ownership = $owner->ownerships()->create(['franchise_id' => $franchise->id, 'started_at' => today()->subYear()]);
     $nbi = Requirement::create(['transaction_type' => 'renewal', 'name' => 'NBI Clearance']);
+    Requirement::create(['transaction_type' => 'renewal', 'name' => 'Valid ID']);
     $barangay = Requirement::create(['transaction_type' => 'amendment', 'name' => 'Barangay Clearance']);
+    Requirement::create(['transaction_type' => 'application', 'name' => 'Proof of Address']);
 
     $this->actingAs($this->staff)->getJson(route('transactions.index'))->assertOk()
         ->assertJsonFragment(['id' => $nbi->id, 'name' => 'NBI Clearance', 'transaction_type' => 'renewal']);
@@ -131,6 +134,7 @@ test('multiple transaction types are filed with their own required documents and
 
     $transactions = $franchise->transactions()->get()->keyBy('transaction_type');
     expect($transactions)->toHaveCount(3);
+    expect($transactions['application']->attachments()->count())->toBe(0);
     foreach ($transactions as $transaction) {
         expect($transaction->status)->toBe('pending')
             ->and($transaction->created_by)->toBe($this->staff->id)
@@ -147,14 +151,53 @@ test('multiple transaction types are filed with their own required documents and
     $this->assertDatabaseCount('franchise_renewals', 0);
     $this->assertDatabaseCount('franchise_amendments', 0);
     expect($ownership->attachments()->count())->toBe(0);
-    $this->getJson(route('transactions.show', $transactions['renewal']))->assertOk()
-        ->assertJsonPath('next_statuses', ['under_review', 'rejected', 'cancelled']);
-    $this->patchJson(route('transactions.status.update', $transactions['renewal']), ['status' => 'approved'])
-        ->assertUnprocessable()->assertJsonValidationErrors('status');
-    expect($franchise->fresh()->date_issued->toDateString())->toBe(today()->subYear()->toDateString());
+    $renewalFiling = $transactions['renewal'];
+    $statusUrl = route('transactions.status.update', $renewalFiling);
+    $detailsUrl = route('transactions.show', $renewalFiling);
+    $this->getJson($detailsUrl)->assertOk()
+        ->assertJsonPath('next_statuses', ['under_review', 'approved', 'rejected', 'cancelled']);
+    $this->patchJson($statusUrl, ['status' => 'under_review'])->assertOk();
+
+    $superadmin = User::create(['name' => 'Superadmin', 'username' => 'tx-superadmin', 'password' => 'password']);
+    $superadmin->assignRole(Role::create(['name' => 'superadmin', 'guard_name' => 'web']));
+    $this->actingAs($superadmin)->getJson($detailsUrl)->assertOk()
+        ->assertJsonPath('next_statuses', ['approved', 'rejected', 'cancelled']);
+    $this->patchJson($statusUrl, ['status' => 'approved'])->assertOk();
+    $this->getJson($detailsUrl)->assertOk()
+        ->assertJsonPath('transaction.status', 'approved')
+        ->assertJsonPath('transaction.processor.id', $this->staff->id)
+        ->assertJsonPath('transaction.approver.id', $superadmin->id)
+        ->assertJsonPath('next_statuses', []);
+    expect($renewalFiling->fresh()->approved_at)->not->toBeNull();
+    $renewalAttachment = $renewalFiling->attachments()->sole();
+    expect($renewalAttachment->franchise_ownership_id)->toBe($ownership->id)
+        ->and($ownership->attachments()->sole()->id)->toBe($renewalAttachment->id)
+        ->and($transactions['amendment']->attachments()->sole()->franchise_ownership_id)->toBeNull();
+    $this->get(route('ownerships.attachments.download', [$ownership, $renewalAttachment]))->assertDownload('nbi.pdf');
+    $franchise->refresh();
+    expect($franchise->date_issued->toDateString())->toBe(today()->subYear()->toDateString())
+        ->and($franchise->expiration_date->toDateString())->toBe(today()->toDateString());
 });
 
-test('a filing is rejected atomically when a required document is missing or belongs to another type', function () {
+test('a requirement filing with attachments needs an identifiable owner before approval', function () {
+    Storage::fake('local');
+    $this->staff->givePermissionTo(Permission::create(['name' => 'process transactions', 'guard_name' => 'web']));
+    $franchise = Franchise::create(['franchise_number' => 'F-NO-OWNER']);
+    $requirement = Requirement::create(['transaction_type' => 'renewal', 'name' => 'Clearance']);
+    $this->actingAs($this->staff)->post(route('transactions.file'), ['franchise_id' => $franchise->id, 'filings' => [
+        ['transaction_type' => 'renewal', 'attachments' => [
+            ['requirement_id' => $requirement->id, 'file' => UploadedFile::fake()->create('clearance.pdf', 10, 'application/pdf')],
+        ]],
+    ]], ['Accept' => 'application/json'])->assertCreated();
+
+    $transaction = $franchise->transactions()->sole();
+    $this->patchJson(route('transactions.status.update', $transaction), ['status' => 'approved'])
+        ->assertUnprocessable()->assertJsonValidationErrors('status');
+    expect($transaction->fresh()->status)->toBe('pending')
+        ->and($transaction->attachments()->sole()->franchise_ownership_id)->toBeNull();
+});
+
+test('a filing is rejected atomically when an attachment belongs to another type', function () {
     Storage::fake('local');
     $franchise = Franchise::create(['franchise_number' => 'F-FILING']);
     $nbi = Requirement::create(['transaction_type' => 'renewal', 'name' => 'NBI Clearance']);
@@ -165,18 +208,42 @@ test('a filing is rejected atomically when a required document is missing or bel
     $renewal = fn (): array => ['transaction_type' => 'renewal', 'attachments' => [
         ['requirement_id' => $nbi->id, 'file' => UploadedFile::fake()->create('nbi.pdf', 10, 'application/pdf')],
     ]];
-    $payload = ['franchise_id' => $franchise->id, 'filings' => [$renewal(), ['transaction_type' => 'amendment']]];
-    $this->post(route('transactions.file'), $payload, ['Accept' => 'application/json'])
-        ->assertUnprocessable()->assertJsonValidationErrors('filings.1.attachments');
-    $payload['filings'] = [$renewal(), ['transaction_type' => 'amendment', 'attachments' => [
+    $payload = ['franchise_id' => $franchise->id, 'filings' => [$renewal(), ['transaction_type' => 'amendment', 'attachments' => [
         ['requirement_id' => $otherRequirement->id, 'file' => UploadedFile::fake()->create('id.pdf', 10, 'application/pdf')],
-    ]]];
+    ]]]];
     $this->post(route('transactions.file'), $payload, ['Accept' => 'application/json'])
         ->assertUnprocessable()->assertJsonValidationErrors('filings.1.attachments.0.requirement_id');
 
     $this->assertDatabaseCount('franchise_transactions', 0);
     $this->assertDatabaseCount('attachments', 0);
     expect(Storage::disk('local')->allFiles())->toBe([]);
+});
+
+test('deleting a requirement removes it from future filings and preserves uploaded files', function () {
+    Storage::fake('local');
+    $franchise = Franchise::create(['franchise_number' => 'F-DELETE-REQUIREMENT']);
+    $requirement = Requirement::create(['transaction_type' => 'renewal', 'name' => 'Clearance']);
+    $this->actingAs($this->staff)->post(route('transactions.file'), ['franchise_id' => $franchise->id, 'filings' => [
+        ['transaction_type' => 'renewal', 'attachments' => [
+            ['requirement_id' => $requirement->id, 'file' => UploadedFile::fake()->create('clearance.pdf', 10, 'application/pdf')],
+        ]],
+    ]], ['Accept' => 'application/json'])->assertCreated();
+    $transaction = $franchise->transactions()->sole();
+    $attachment = $transaction->attachments()->sole();
+    $url = route('requirements.destroy', $requirement);
+
+    $this->deleteJson($url)->assertForbidden();
+    $this->assertModelExists($requirement);
+    $this->staff->givePermissionTo(Permission::create(['name' => 'process transactions', 'guard_name' => 'web']));
+    $this->deleteJson($url)->assertOk();
+    $this->deleteJson($url)->assertNotFound();
+    $this->assertModelMissing($requirement);
+    $this->getJson(route('transactions.options', $franchise))->assertOk()->assertJsonCount(0, 'requirements');
+
+    $attachment->refresh();
+    expect($attachment->requirement_id)->toBeNull()
+        ->and($attachment->document_name)->toBe('Clearance');
+    $this->get(route('transactions.attachments.download', [$transaction, $attachment]))->assertDownload('clearance.pdf');
 });
 
 test('the PA purpose includes only the types from the selected filing', function () {

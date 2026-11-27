@@ -6,6 +6,7 @@ use App\Models\Liner;
 use App\Models\User;
 use App\Models\Vehicle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -23,6 +24,54 @@ test('franchise listing requires authentication and page permission', function (
     $this->actingAs($other)->getJson(route('franchise.index'))->assertForbidden();
     $other->assignRole(Role::create(['name' => 'superadmin', 'guard_name' => 'web']));
     $this->getJson(route('franchise.index'))->assertOk();
+});
+
+test('existing approved requirement filings appear with the filing owner documents after backfill', function () {
+    Storage::fake('local');
+    $franchise = Franchise::create(['franchise_number' => 'F-REQUIREMENTS']);
+    $otherFranchise = Franchise::create(['franchise_number' => 'F-OTHER']);
+    $owner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
+    $ownership = $franchise->ownerships()->create(['franchise_owner_id' => $owner->id, 'started_at' => today()->subYear()]);
+    $approved = $franchise->transactions()->create([
+        'transaction_type' => 'renewal', 'date_filed' => today(), 'status' => 'approved', 'requirements_only' => true,
+    ]);
+    $pending = $franchise->transactions()->create([
+        'transaction_type' => 'renewal', 'date_filed' => today(), 'status' => 'pending', 'requirements_only' => true,
+    ]);
+    $unrelated = $otherFranchise->transactions()->create([
+        'transaction_type' => 'renewal', 'date_filed' => today(), 'status' => 'approved', 'requirements_only' => true,
+    ]);
+
+    $pdf = "%PDF-1.4\n%%EOF\n";
+    $metadata = [
+        'document_type' => 'Requirement', 'document_name' => 'Clearance', 'original_name' => 'clearance.pdf',
+        'disk' => 'local', 'mime_type' => 'application/pdf', 'size' => strlen($pdf),
+    ];
+    $attachment = $approved->attachments()->create([...$metadata, 'path' => 'approved-clearance.pdf']);
+    $pendingAttachment = $pending->attachments()->create([...$metadata, 'path' => 'pending-clearance.pdf']);
+    $unrelatedAttachment = $unrelated->attachments()->create([...$metadata, 'path' => 'unrelated-clearance.pdf']);
+    Storage::disk('local')->put($attachment->path, $pdf);
+
+    $migration = require database_path('migrations/2026_11_26_001658_link_approved_requirement_filings_to_ownerships.php');
+    $migration->up();
+    $migration->up();
+    expect($pendingAttachment->fresh()->franchise_ownership_id)->toBeNull()
+        ->and($unrelatedAttachment->fresh()->franchise_ownership_id)->toBeNull();
+
+    $documentsUrl = route('ownerships.show', $ownership);
+    $downloadUrl = route('ownerships.attachments.download', [$ownership, $attachment]);
+    $this->viewer->givePermissionTo(Permission::create(['name' => 'view ownerships', 'guard_name' => 'web']));
+    $this->actingAs($this->viewer)->getJson($documentsUrl)->assertOk()->assertJsonCount(0, 'ownership.attachments');
+    $this->get($downloadUrl)->assertForbidden();
+
+    $this->viewer->givePermissionTo(Permission::create(['name' => 'view transactions', 'guard_name' => 'web']));
+    $this->getJson($documentsUrl)->assertOk()->assertJsonCount(1, 'ownership.attachments')
+        ->assertJsonPath('ownership.attachments.0.id', $attachment->id)
+        ->assertJsonPath('ownership.attachments.0.franchise_transaction_id', $approved->id)
+        ->assertJsonPath('ownership.attachments.0.mime_type', 'application/pdf')
+        ->assertJsonMissingPath('ownership.attachments.0.path');
+    $response = $this->get($downloadUrl)->assertOk()->assertDownload('clearance.pdf')->assertHeader('Content-Type', 'application/pdf');
+    expect($response->streamedContent())->toBe($pdf);
 });
 
 test('the PA PDF prints the selected franchise and its current owner and vehicle', function () {

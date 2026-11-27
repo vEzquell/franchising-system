@@ -15,7 +15,7 @@ class SaveLinerRequest extends FormRequest
     }
 
     /**
-     * @return array{name: list<string|Unique>, route: list<string|Unique>}
+     * @return array{name: list<string|Unique>, route: list<string>}
      */
     public function rules(): array
     {
@@ -23,7 +23,7 @@ class SaveLinerRequest extends FormRequest
 
         return [
             'name' => ['bail', 'required', 'string', 'max:191', Rule::unique(Liner::class, 'name')->ignore($liner?->getKey())],
-            'route' => ['bail', 'required', 'string', 'max:191', Rule::unique(Liner::class, 'route')->ignore($liner?->getKey())],
+            'route' => ['bail', 'required', 'string', 'max:191'],
         ];
     }
 }

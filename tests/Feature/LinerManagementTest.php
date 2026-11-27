@@ -74,7 +74,26 @@ test('staff can add and edit a liner while keeping its own name', function () {
     $this->assertDatabaseCount('liners', 1);
 });
 
-test('liner writes reject missing, oversized and duplicate values', function () {
+test('different liners can share a route when created or updated', function () {
+    $this->staff->givePermissionTo($this->permission);
+    $sharedRoute = 'Market to Terminal';
+    Liner::create(['name' => 'Central Liner', 'route' => $sharedRoute]);
+    $other = Liner::create(['name' => 'East Liner', 'route' => 'City Hall to Market']);
+
+    $this->actingAs($this->staff)->postJson(route('liners.store'), ['name' => 'West Liner', 'route' => $sharedRoute])
+        ->assertCreated();
+    $this->postJson(route('liners.update', $other), ['name' => $other->name, 'route' => $sharedRoute])
+        ->assertOk();
+
+    $this->getJson(route('liners.index', ['search' => 'terminal']))
+        ->assertOk()
+        ->assertJsonPath('liners.total', 3)
+        ->assertJsonPath('liners.data.0.name', 'Central Liner')
+        ->assertJsonPath('liners.data.1.name', 'East Liner')
+        ->assertJsonPath('liners.data.2.name', 'West Liner');
+});
+
+test('liner writes reject missing and oversized values and duplicate names', function () {
     $this->staff->givePermissionTo($this->permission);
     $existing = ['name' => 'Central Liner', 'route' => 'Market to Terminal'];
     Liner::create($existing);
@@ -85,9 +104,9 @@ test('liner writes reject missing, oversized and duplicate values', function () 
     $this->postJson(route('liners.store'), ['name' => str_repeat('x', 192), 'route' => str_repeat('x', 192)])
         ->assertUnprocessable()->assertJsonValidationErrors(['name', 'route']);
     $this->postJson(route('liners.store'), $existing)
-        ->assertUnprocessable()->assertJsonValidationErrors(['name', 'route']);
+        ->assertUnprocessable()->assertJsonValidationErrors('name')->assertJsonMissingValidationErrors('route');
     $this->postJson(route('liners.update', $other), $existing)
-        ->assertUnprocessable()->assertJsonValidationErrors(['name', 'route']);
+        ->assertUnprocessable()->assertJsonValidationErrors('name')->assertJsonMissingValidationErrors('route');
 
     $this->assertDatabaseHas('liners', ['id' => $other->id, 'name' => 'East Liner', 'route' => 'City Hall to Market']);
     $this->assertDatabaseCount('liners', 2);

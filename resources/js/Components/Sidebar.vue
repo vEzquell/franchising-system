@@ -72,6 +72,12 @@ const menus = computed(() => [
         permission: 'view franchise',
     },
     {
+        name: 'Stickers',
+        routeName: 'stickers.index',
+        icon: Tags,
+        permission: 'view franchise',
+    },
+    {
         name: 'Transactions',
         routeName: 'transactions.index',
         icon: FileText,

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AdminViewController;
 use App\Http\Controllers\Admin\FranchiseController;
+use App\Http\Controllers\Admin\FranchiseStickerController;
 use App\Http\Controllers\Admin\FranchiseTransactionController;
 use App\Http\Controllers\Admin\LinerController;
 use App\Http\Controllers\Admin\OwnerController;
@@ -77,6 +78,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/franchise/{franchise}', [FranchiseController::class, 'update'])
         ->middleware('can:view franchise')->name('franchise.update');
 
+    Route::middleware('can:view franchise')->prefix('stickers')->name('stickers.')->group(function () {
+        Route::get('/', [FranchiseStickerController::class, 'index'])->name('index');
+        Route::post('/{franchise}/replace', [FranchiseStickerController::class, 'replace'])
+            ->middleware('can:process transactions')->name('replace');
+    });
+
     // Transaction Management
     Route::middleware('can:view transactions')->prefix('transactions')->name('transactions.')->group(function () {
         Route::get('/', [FranchiseTransactionController::class, 'index'])->name('index');
@@ -93,6 +100,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [RequirementController::class, 'index'])->name('index');
         Route::post('/', [RequirementController::class, 'store'])->name('store');
         Route::post('/{requirement}', [RequirementController::class, 'update'])->name('update');
+        Route::delete('/{requirement}', [RequirementController::class, 'destroy'])->name('destroy');
     });
 
     Route::middleware('can:process transactions')->prefix('transaction-types')->name('transaction-types.')->group(function () {
@@ -130,7 +138,5 @@ Route::middleware('auth')->group(function () {
         ->name('logout');
 
 });
-
-
 
 require __DIR__.'/pdf.php';

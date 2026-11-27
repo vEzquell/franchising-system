@@ -33,6 +33,7 @@ class FranchiseTransactionController extends Controller
 
         return response()->json([
             'transaction' => $transaction,
+            'releases_sticker' => $transaction->type?->releasesSticker() ?? false,
             'next_statuses' => $request->user()->can('process transactions') ? $transaction->nextStatuses() : [],
         ]);
     }
