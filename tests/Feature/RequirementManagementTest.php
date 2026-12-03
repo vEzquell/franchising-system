@@ -55,7 +55,7 @@ test('transaction viewers can read filing guidance but cannot manage requirement
     $this->actingAs($this->staff)->get(route('requirements.index'))->assertForbidden();
     $this->postJson(route('requirements.store'), [])->assertForbidden();
     $this->postJson(route('requirements.update', $requirement), [])->assertForbidden();
-    $this->getJson(route('transactions.options', $franchise))->assertOk()
+    $this->getJson(protectedRecordRoute('transactions.options', $franchise))->assertOk()
         ->assertJsonPath('requirements.0.transaction_type', 'application')
         ->assertJsonPath('requirements.0.name', 'Application form');
 });

@@ -59,15 +59,15 @@ test('existing approved requirement filings appear with the filing owner documen
         ->and($unrelatedAttachment->fresh()->franchise_ownership_id)->toBeNull();
 
     $documentsUrl = route('ownerships.show', $ownership);
-    $downloadUrl = route('ownerships.attachments.download', [$ownership, $attachment]);
+    $downloadUrl = protectedRecordRoute('ownerships.attachments.download', [$ownership, $attachment]);
     $this->viewer->givePermissionTo(Permission::create(['name' => 'view ownerships', 'guard_name' => 'web']));
     $this->actingAs($this->viewer)->getJson($documentsUrl)->assertOk()->assertJsonCount(0, 'ownership.attachments');
     $this->get($downloadUrl)->assertForbidden();
 
     $this->viewer->givePermissionTo(Permission::create(['name' => 'view transactions', 'guard_name' => 'web']));
     $this->getJson($documentsUrl)->assertOk()->assertJsonCount(1, 'ownership.attachments')
-        ->assertJsonPath('ownership.attachments.0.id', $attachment->id)
-        ->assertJsonPath('ownership.attachments.0.franchise_transaction_id', $approved->id)
+        ->assertJsonPath('ownership.attachments.0.id', referenceMatches($attachment))
+        ->assertJsonPath('ownership.attachments.0.franchise_transaction_id', referenceMatches($approved))
         ->assertJsonPath('ownership.attachments.0.mime_type', 'application/pdf')
         ->assertJsonMissingPath('ownership.attachments.0.path');
     $response = $this->get($downloadUrl)->assertOk()->assertDownload('clearance.pdf')->assertHeader('Content-Type', 'application/pdf');
@@ -293,29 +293,29 @@ test('transaction history is scoped paginated and protected by page permission',
         $franchise->transactions()->create(['transaction_type' => 'renewal', 'date_filed' => '2026-11-17']);
     }
     $other->transactions()->create(['transaction_type' => 'application', 'date_filed' => '2026-11-17']);
-    $this->getJson(route('franchise.transactions', $franchise))->assertUnauthorized();
-    $this->actingAs($this->viewer)->getJson(route('franchise.transactions', $franchise))->assertOk()
+    $this->getJson(protectedRecordRoute('franchise.transactions', $franchise))->assertUnauthorized();
+    $this->actingAs($this->viewer)->getJson(protectedRecordRoute('franchise.transactions', $franchise))->assertOk()
         ->assertJsonPath('transactions.total', 12)->assertJsonCount(10, 'transactions.data')
-        ->assertJsonPath('transactions.data.0.franchise_id', $franchise->id);
-    $this->getJson(route('franchise.transactions', ['franchise' => $franchise, 'page' => 2]))->assertOk()->assertJsonCount(2, 'transactions.data');
+        ->assertJsonPath('transactions.data.0.franchise_id', referenceMatches($franchise));
+    $this->getJson(protectedRecordRoute('franchise.transactions', ['franchise' => $franchise, 'page' => 2]))->assertOk()->assertJsonCount(2, 'transactions.data');
     $this->getJson(route('franchise.transactions', 999999))->assertNotFound();
     $user = User::create(['name' => 'Other', 'username' => 'no-history', 'password' => 'password']);
-    $this->actingAs($user)->getJson(route('franchise.transactions', $franchise))->assertForbidden();
+    $this->actingAs($user)->getJson(protectedRecordRoute('franchise.transactions', $franchise))->assertForbidden();
 });
 
 test('adding a transaction binds it to the selected franchise and starts pending', function () {
     $franchise = Franchise::create(['franchise_number' => 'F-TX']);
     $other = Franchise::create(['franchise_number' => 'F-OTHER-TX']);
     $data = ['transaction_type' => 'application', 'date_filed' => '2026-11-17', 'remarks' => 'Renewal request', 'details' => ['confirmed' => true], 'franchise_id' => $other->id, 'status' => 'approved', 'approved_at' => '2026-11-17'];
-    $this->actingAs($this->viewer)->postJson(route('franchise.transactions.store', $franchise), $data)->assertCreated();
+    $this->actingAs($this->viewer)->postJson(protectedRecordRoute('franchise.transactions.store', $franchise), $data)->assertCreated();
     $transaction = $franchise->transactions()->sole();
     expect($transaction->status)->toBe('pending')
         ->and($transaction->created_by)->toBe($this->viewer->id)
         ->and($transaction->approved_at)->toBeNull()
         ->and($transaction->processed_by)->toBeNull();
     expect($other->transactions()->count())->toBe(0);
-    $this->postJson(route('franchise.transactions.store', $franchise), ['transaction_type' => 'invalid', 'date_filed' => 'invalid'])->assertUnprocessable()->assertJsonValidationErrors(['transaction_type']);
+    $this->postJson(protectedRecordRoute('franchise.transactions.store', $franchise), ['transaction_type' => 'invalid', 'date_filed' => 'invalid'])->assertUnprocessable()->assertJsonValidationErrors(['transaction_type']);
     $this->postJson(route('franchise.transactions.store', 999999), $data)->assertNotFound();
     $user = User::create(['name' => 'Other', 'username' => 'no-add-transaction', 'password' => 'password']);
-    $this->actingAs($user)->postJson(route('franchise.transactions.store', $franchise), $data)->assertForbidden();
+    $this->actingAs($user)->postJson(protectedRecordRoute('franchise.transactions.store', $franchise), $data)->assertForbidden();
 });

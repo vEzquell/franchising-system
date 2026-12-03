@@ -13,6 +13,7 @@ use App\Models\Requirement;
 use App\Models\TransactionType;
 use App\Models\Vehicle;
 use App\Services\Admin\FranchiseTransactionService;
+use App\Services\RecordReference;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -23,6 +24,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FranchiseTransactionController extends Controller
 {
+    public function __construct(private readonly RecordReference $references) {}
+
     public function show(Request $request, FranchiseTransaction $transaction): JsonResponse
     {
         $transaction->load([
@@ -32,7 +35,7 @@ class FranchiseTransactionController extends Controller
         ]);
 
         return response()->json([
-            'transaction' => $transaction,
+            'transaction' => $this->references->serialize($transaction),
             'releases_sticker' => $transaction->type?->releasesSticker() ?? false,
             'next_statuses' => $request->user()->can('process transactions') ? $transaction->nextStatuses() : [],
         ]);
@@ -64,7 +67,7 @@ class FranchiseTransactionController extends Controller
         $search = trim($filters['search'] ?? '');
         $status = $filters['status'] ?? '';
         $data = [
-            'transactions' => $service->paginate($search, $status),
+            'transactions' => $service->paginate($search, $status)->through($this->references->serialize(...)),
             'filters' => ['search' => $search, 'status' => $status],
             'transactionTypes' => TransactionType::query()->active()->with('requirements:id,transaction_type,name,description')
                 ->orderBy('name')->get(['code', 'name'])
@@ -72,7 +75,7 @@ class FranchiseTransactionController extends Controller
                     'value' => $type->code,
                     'label' => $type->name,
                     'workflow' => TransactionType::hasBuiltInWorkflow($type->code) ? $type->code : 'general',
-                    'requirements' => $type->requirements->sortBy('name')->values(),
+                    'requirements' => $type->requirements->sortBy('name')->values()->map($this->references->serialize(...)),
                 ]),
         ];
 
@@ -81,16 +84,19 @@ class FranchiseTransactionController extends Controller
 
     public function franchises(Request $request): JsonResponse
     {
-        $filters = $request->validate(['search' => ['nullable', 'string', 'max:50'], 'id' => ['nullable', 'integer', 'min:1']]);
+        $filters = $request->validate(['search' => ['nullable', 'string', 'max:50']]);
+        $franchiseId = $this->references->validatedId('franchises', $request->query('id'), 'id');
         $query = Franchise::query()->select(['id', 'franchise_number', 'expiration_date']);
-        if (! empty($filters['id'])) {
-            $query->whereKey($filters['id']);
+        if ($franchiseId !== null) {
+            $query->whereKey($franchiseId);
         } else {
             $search = trim($filters['search'] ?? '');
             $query->where('franchise_number', 'like', '%'.$search.'%');
         }
 
-        return response()->json(['franchises' => $query->orderBy('franchise_number')->limit(20)->get()]);
+        return response()->json([
+            'franchises' => $query->orderBy('franchise_number')->limit(20)->get()->map($this->references->serialize(...)),
+        ]);
     }
 
     public function storeSelected(StoreFranchiseTransactionRequest $request, FranchiseTransactionService $service): JsonResponse
@@ -112,12 +118,17 @@ class FranchiseTransactionController extends Controller
     public function options(Franchise $franchise): JsonResponse
     {
         return response()->json([
-            'current_vehicles' => $franchise->vehicleAssignments()->current()->with('vehicle')->get()->pluck('vehicle'),
-            'owners' => FranchiseOwner::orderBy('last_name')->orderBy('first_name')->get(['id', 'first_name', 'middle_name', 'last_name', 'suffix']),
+            'current_vehicles' => $franchise->vehicleAssignments()->current()->with('vehicle')->get()->pluck('vehicle')
+                ->map($this->references->serialize(...)),
+            'owners' => FranchiseOwner::orderBy('last_name')->orderBy('first_name')->get(['id', 'first_name', 'middle_name', 'last_name', 'suffix'])
+                ->map($this->references->serialize(...)),
             'current_owner_ids' => $franchise->ownerships()->whereDate('started_at', '<=', today())
-                ->where(fn ($query) => $query->whereNull('ended_at')->orWhereDate('ended_at', '>', today()))->pluck('franchise_owner_id'),
-            'vehicles' => Vehicle::orderBy('id')->get(['id', 'make_type', 'plate_number', 'motor_number', 'chassis_number']),
-            'requirements' => Requirement::query()->orderBy('name')->get(['id', 'transaction_type', 'name', 'description']),
+                ->where(fn ($query) => $query->whereNull('ended_at')->orWhereDate('ended_at', '>', today()))
+                ->pluck('franchise_owner_id')->map(fn (int $id) => $this->references->encrypt('franchise_owners', $id)),
+            'vehicles' => Vehicle::orderBy('id')->get(['id', 'make_type', 'plate_number', 'motor_number', 'chassis_number'])
+                ->map($this->references->serialize(...)),
+            'requirements' => Requirement::query()->orderBy('name')->get(['id', 'transaction_type', 'name', 'description'])
+                ->map($this->references->serialize(...)),
         ]);
     }
 

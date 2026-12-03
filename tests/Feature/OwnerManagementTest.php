@@ -110,7 +110,7 @@ test('owners can be assigned a franchise and become available for renewal', func
     $this->assertDatabaseHas('franchise_ownerships', ['franchise_owner_id' => $owner->id, 'franchise_id' => $franchise->id, 'ended_at' => null]);
     expect($owner->ownerships()->sole()->started_at->toDateString())->toBe($issuedAt->toDateString());
     $this->staff->givePermissionTo(Permission::create(['name' => 'view transactions', 'guard_name' => 'web']));
-    $this->getJson(route('transactions.options', $franchise))->assertOk()->assertJsonPath('current_owner_ids.0', $owner->id);
+    $this->getJson(protectedRecordRoute('transactions.options', $franchise))->assertOk()->assertJsonPath('current_owner_ids.0', referenceMatches($owner));
 });
 
 test('assignment preserves existing ownership and rejects invalid dates', function () {

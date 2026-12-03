@@ -7,6 +7,7 @@ use App\Http\Requests\SaveFranchiseRequest;
 use App\Models\Franchise;
 use App\Models\Liner;
 use App\Services\Admin\FranchiseServices;
+use App\Services\RecordReference;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -17,7 +18,7 @@ class FranchiseController extends Controller
 {
     public function __construct(private readonly FranchiseServices $franchiseServices) {}
 
-    public function index(Request $request): Response|JsonResponse
+    public function index(Request $request, RecordReference $references): Response|JsonResponse
     {
         $validated = $request->validate([
             'search' => ['nullable', 'string', 'max:255'],
@@ -27,7 +28,11 @@ class FranchiseController extends Controller
         $search = trim($validated['search'] ?? '');
         $status = $validated['status'] ?? '';
         $data = [
-            'franchises' => $this->franchiseServices->paginate($search, $status),
+            'franchises' => $this->franchiseServices->paginate($search, $status)
+                ->through(fn (Franchise $franchise) => [
+                    ...$franchise->toArray(),
+                    'transaction_reference' => $references->encrypt('franchises', $franchise->id),
+                ]),
             'filters' => ['search' => $search, 'status' => $status],
         ];
 
@@ -36,11 +41,13 @@ class FranchiseController extends Controller
             : Inertia::render('Admin/Franchise/Index', $data);
     }
 
-    public function transactions(Request $request, Franchise $franchise): JsonResponse
+    public function transactions(Request $request, Franchise $franchise, RecordReference $references): JsonResponse
     {
         $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
 
-        return response()->json(['transactions' => $this->franchiseServices->transactions($franchise)]);
+        return response()->json([
+            'transactions' => $this->franchiseServices->transactions($franchise)->through($references->serialize(...)),
+        ]);
     }
 
     public function linerOptions(Franchise $franchise): JsonResponse

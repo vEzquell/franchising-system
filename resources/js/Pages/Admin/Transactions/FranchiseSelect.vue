@@ -63,7 +63,7 @@ onBeforeUnmount(() => { clearTimeout(timer); request?.abort() })
             <p v-if="loading" role="status" class="p-3 text-sm text-gray-500">Searching...</p>
             <p v-if="loadError" role="alert" class="p-3 text-sm text-red-600">{{ loadError }} <button type="button" class="underline" @click="load">Retry</button></p>
             <ul id="transaction-franchise-results" role="listbox" aria-label="Franchise numbers">
-                <li v-for="(franchise, index) in results" :id="`franchise-option-${index}`" :key="franchise.id" role="option" :aria-selected="selected?.id === franchise.id" class="cursor-pointer px-3 py-2 text-sm hover:bg-blue-50" :class="{ 'bg-blue-50': active === index }" @mousedown.prevent @click="choose(franchise)">{{ franchise.franchise_number }}</li>
+                <li v-for="(franchise, index) in results" :id="`franchise-option-${index}`" :key="franchise.id" role="option" :aria-selected="selected?.franchise_number === franchise.franchise_number" class="cursor-pointer px-3 py-2 text-sm hover:bg-blue-50" :class="{ 'bg-blue-50': active === index }" @mousedown.prevent @click="choose(franchise)">{{ franchise.franchise_number }}</li>
             </ul>
             <p v-if="!loading && !loadError && !results.length" class="p-3 text-sm text-gray-500">No franchises found.</p>
         </div>

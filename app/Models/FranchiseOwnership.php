@@ -15,6 +15,7 @@ class FranchiseOwnership extends Model
         'franchise_owner_id',
         'started_at',
         'ended_at',
+        'reference_only',
     ];
 
     protected function casts(): array
@@ -22,7 +23,14 @@ class FranchiseOwnership extends Model
         return [
             'started_at' => 'date',
             'ended_at' => 'date',
+            'reference_only' => 'boolean',
         ];
+    }
+
+    #[Scope]
+    protected function onTimeline(Builder $query): Builder
+    {
+        return $query->where('reference_only', false);
     }
 
     #[Scope]

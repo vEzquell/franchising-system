@@ -1,30 +1,30 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { Upload, ScanLine } from 'lucide-vue-next'
-import ScannerCapture from './ScannerCapture.vue'
-const files = defineModel({ type: Array, default: () => [] })
-defineProps({ errors: { type: Object, default: () => ({}) } })
-const name = ref('')
-const input = ref(null)
-const scanOpen = ref(false)
-const formError = ref('')
-const queuedSize = computed(() => files.value.reduce((total, item) => total + item.file.size, 0))
-function metadataValid() {
-    formError.value = ''
-    if (!name.value.trim()) { formError.value = 'Enter the document name first.'; return false }
-    return true
-}
-function upload() { if (metadataValid()) input.value.click() }
-function scan() { if (metadataValid()) scanOpen.value = true }
-function add(selected) {
-    formError.value = ''
-    if (files.value.length + selected.length > 10) { formError.value = 'Maximum 10 attachments. Remove some files or select fewer pages.'; return }
-    if (selected.some(file => file.size > 5242880)) { formError.value = 'Each attachment must be no larger than 5 MB.'; return }
-    if (selected.some(file => !['application/pdf', 'image/jpeg', 'image/png'].includes(file.type))) { formError.value = 'Choose PDF, JPG, or PNG files.'; return }
-    if (queuedSize.value + selected.reduce((total, file) => total + file.size, 0) > 6291456) { formError.value = 'Attachments must total no more than 6 MB.'; return }
-    for (const file of selected) files.value.push({ file, document_name: `${name.value.trim()}${selected.length > 1 ? ` - ${file.name}` : ''}`.slice(0, 255) })
-}
-function addUpload(event) { add(Array.from(event.target.files)); event.target.value = '' }
+    import { computed, ref } from 'vue'
+    import { Upload, ScanLine } from 'lucide-vue-next'
+    import ScannerCapture from './ScannerCapture.vue'
+    const files = defineModel({ type: Array, default: () => [] })
+    const props = defineProps({ errors: { type: Object, default: () => ({}) }, defaultName: { type: String, default: '' } })
+    const name = ref(props.defaultName)
+    const input = ref(null)
+    const scanOpen = ref(false)
+    const formError = ref('')
+    const queuedSize = computed(() => files.value.reduce((total, item) => total + item.file.size, 0))
+    function metadataValid() {
+        formError.value = ''
+        if (!name.value.trim()) { formError.value = 'Enter the document name first.'; return false }
+        return true
+    }
+    function upload() { if (metadataValid()) input.value.click() }
+    function scan() { if (metadataValid()) scanOpen.value = true }
+    function add(selected) {
+        formError.value = ''
+        if (files.value.length + selected.length > 10) { formError.value = 'Maximum 10 attachments. Remove some files or select fewer pages.'; return }
+        if (selected.some(file => file.size > 5242880)) { formError.value = 'Each attachment must be no larger than 5 MB.'; return }
+        if (selected.some(file => !['application/pdf', 'image/jpeg', 'image/png'].includes(file.type))) { formError.value = 'Choose PDF, JPG, or PNG files.'; return }
+        if (queuedSize.value + selected.reduce((total, file) => total + file.size, 0) > 6291456) { formError.value = 'Attachments must total no more than 6 MB.'; return }
+        for (const file of selected) files.value.push({ file, document_name: `${name.value.trim()}${selected.length > 1 ? ` - ${file.name}` : ''}`.slice(0, 255) })
+    }
+    function addUpload(event) { add(Array.from(event.target.files)); event.target.value = '' }
 </script>
 <template>
     <div class="mt-4 space-y-3 rounded-lg border border-blue-100 p-4">

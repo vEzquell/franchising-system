@@ -102,6 +102,7 @@
     const saveError = ref('')
     const notice = ref('')
     const editForm = reactive({ franchise_number: '', status: 'active', date_issued: '', expiration_date: '' })
+
     function openEdit(franchise) {
         selected.value = franchise
         Object.assign(editForm, {
@@ -114,9 +115,11 @@
         saveError.value = ''
         editDialog.value.showModal()
     }
+
     function closeEdit() {
         if (!saving.value) editDialog.value.close()
     }
+
     async function saveEdit() {
         if (saving.value) return
         saving.value = true
@@ -142,6 +145,7 @@
             saving.value = false
         }
     }
+    
     const viewDialog = ref(null)
     const viewed = ref(null)
     const page = usePage()
@@ -218,7 +222,7 @@
                                         <button type="button" title="View franchise" :aria-label="`View ${franchise.franchise_number}`" class="rounded-lg bg-slate-100 p-2 text-slate-700 hover:bg-slate-200" @click="openView(franchise)"><Eye aria-hidden="true" class="h-4 w-4" /></button>
                                         <!-- <button type="button" title="Edit franchise" :aria-label="`Edit ${franchise.franchise_number}`" class="rounded-lg bg-[#E3F2FD] p-2 text-[#0D47A1] hover:bg-[#90CAF9]" @click="openEdit(franchise)"><Pencil aria-hidden="true" class="h-4 w-4" /></button>
                                         <button type="button" title="Assign vehicle" :aria-label="`Assign vehicle to ${franchise.franchise_number}`" class="rounded-lg bg-teal-50 p-2 text-teal-700 hover:bg-teal-100" @click="openVehicleAssignment(franchise)"><Car aria-hidden="true" class="h-4 w-4" /></button> -->
-                                        <Link :href="route('transactions.index', { create: 1, franchise: franchise.id })" title="Add transaction" :aria-label="`Add transaction for ${franchise.franchise_number}`" class="rounded-lg bg-violet-50 p-2 text-violet-700 hover:bg-violet-100" ><ArrowLeftRight aria-hidden="true" class="h-4 w-4" /></Link>
+                                        <Link :href="route('transactions.index', { create: 1, franchise: franchise.transaction_reference })" title="Add transaction" :aria-label="`Add transaction for ${franchise.franchise_number}`" class="rounded-lg bg-violet-50 p-2 text-violet-700 hover:bg-violet-100" ><ArrowLeftRight aria-hidden="true" class="h-4 w-4" /></Link>
                                     </div>
                                 </td>
                             </tr>

@@ -3,9 +3,9 @@ import { computed, watch } from 'vue'
 import Field from './Field.vue'
 const vehicle = defineModel({ type: Object, required: true })
 const props = defineProps({ vehicles: { type: Array, default: () => [] }, errors: { type: Object, default: () => ({}) }, allowNew: { type: Boolean, default: true }, editable: { type: Boolean, default: true } })
-const choices = computed(() => props.vehicles.map(item => ({ value: item.id, label: `${item.make_type}: ${item.plate_number || item.motor_number || item.chassis_number || '#' + item.id}` })))
+const choices = computed(() => props.vehicles.map(item => ({ value: item.id, label: `${item.make_type}: ${item.plate_number || item.motor_number || item.chassis_number || 'No identifier recorded'}` })))
 watch(() => vehicle.value.id, id => {
-    const selected = props.vehicles.find(item => item.id === Number(id))
+    const selected = props.vehicles.find(item => String(item.id) === String(id))
     if (selected && vehicle.value.mode === 'existing') Object.assign(vehicle.value, { make_type: selected.make_type, plate_number: selected.plate_number ?? '', motor_number: selected.motor_number ?? '', chassis_number: selected.chassis_number ?? '' })
 })
 watch(() => vehicle.value.mode, () => Object.assign(vehicle.value, { id: '', make_type: '', plate_number: '', motor_number: '', chassis_number: '' }))

@@ -3,7 +3,7 @@ import { inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { X } from 'lucide-vue-next'
 import http from '@/lib/http'
 const open = defineModel('open', { type: Boolean, default: false })
-const props = defineProps({ transactionId: Number })
+const props = defineProps({ transactionId: String })
 const emit = defineEmits(['status-updated'])
 const route = inject('route')
 const dialog = ref(null)
@@ -88,7 +88,7 @@ onBeforeUnmount(() => request?.abort())
                 </form>
                 <div v-if="transaction.vehicle_details"><h3 class="font-semibold">Requested vehicle details</h3><dl class="mt-2 space-y-2"><div v-for="(value, key) in transaction.vehicle_details.vehicle_details" :key="key"><dt class="capitalize text-gray-500">{{ key.replaceAll('_', ' ') }}</dt><dd>{{ value || 'Not set' }}</dd></div></dl></div>
                 <div v-if="transaction.renewal"><h3 class="font-semibold">Renewal</h3><p>Previous expiration: {{ transaction.renewal.previous_expiration_date?.slice(0, 10) }}</p><p>Requested expiration: {{ transaction.renewal.new_expiration_date?.slice(0, 10) }}</p></div>
-                <div v-if="transaction.substitution"><h3 class="font-semibold">Substitution</h3><p>Previous vehicle: {{ transaction.substitution.previous_vehicle?.plate_number || transaction.substitution.previous_vehicle_id }}</p><p>Replacement: {{ transaction.substitution.new_vehicle?.plate_number || transaction.substitution.new_vehicle_id }}</p><p>{{ transaction.substitution.reason }}</p></div>
+                <div v-if="transaction.substitution"><h3 class="font-semibold">Substitution</h3><p>Previous vehicle: {{ transaction.substitution.previous_vehicle?.plate_number || 'No plate recorded' }}</p><p>Replacement: {{ transaction.substitution.new_vehicle?.plate_number || 'No plate recorded' }}</p><p>{{ transaction.substitution.reason }}</p></div>
                 <div v-if="transaction.amendment"><h3 class="font-semibold">Amendment</h3><p>{{ transaction.amendment.reason }}</p><p v-for="change in transaction.amendment.changes" :key="change.id">{{ change.field_name }}: {{ change.old_value || 'Not set' }} ? {{ change.new_value }}</p></div>
                 <div><h3 class="mb-2 font-semibold">Attachments</h3><ul class="space-y-2"><li v-for="attachment in transaction.attachments" :key="attachment.id"><a :href="route('transactions.attachments.download', [transaction.id, attachment.id])" class="text-[#0D47A1] underline">{{ attachment.document_type }}: {{ attachment.document_name || attachment.original_name }}</a></li></ul><p v-if="!transaction.attachments.length" class="text-gray-500">No attachments.</p></div>
             </div>

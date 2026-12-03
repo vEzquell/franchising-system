@@ -26,8 +26,8 @@ beforeEach(function () {
 function vehicleApplication($test): array
 {
     return [
-        'franchise_id' => $test->franchise->id, 'transaction_type' => 'application',
-        'details' => ['confirmed' => true, 'franchise_owner_id' => $test->owner->id],
+        'franchise_id' => recordReference($test->franchise), 'transaction_type' => 'application',
+        'details' => ['confirmed' => true, 'franchise_owner_id' => recordReference($test->owner)],
         'vehicle' => ['mode' => 'new', 'make_type' => 'Motorcycle', 'plate_number' => 'ABC-001'],
         'attachments' => [['document_name' => 'Test document', 'document_type' => 'Registration', 'file' => UploadedFile::fake()->create('registration.pdf', 5120, 'application/pdf')]],
     ];
@@ -36,7 +36,7 @@ function vehicleApplication($test): array
 test('application stores vehicle snapshot and private attachments only on final submission', function () {
     $this->franchise->ownerships()->create(['franchise_owner_id' => $this->owner->id, 'started_at' => today()->subYears(2), 'ended_at' => today()->subYear()]);
     $ownership = $this->franchise->ownerships()->create(['franchise_owner_id' => $this->owner->id, 'started_at' => today()->subYear()]);
-    $this->getJson(route('transactions.options', $this->franchise))->assertOk();
+    $this->getJson(protectedRecordRoute('transactions.options', $this->franchise))->assertOk();
     $this->assertDatabaseCount('vehicles', 0);
     $this->assertDatabaseCount('franchise_transactions', 0);
     $this->postJson(route('transactions.store'), vehicleApplication($this))->assertCreated();
@@ -47,22 +47,22 @@ test('application stores vehicle snapshot and private attachments only on final 
     expect($attachment->franchise_ownership_id)->toBe($ownership->id);
     Storage::disk('local')->assertExists($attachment->path);
     $this->assertDatabaseCount('franchise_vehicle_assignments', 0);
-    $this->getJson(route('transactions.show', $transaction))->assertOk()->assertJsonMissingPath('transaction.attachments.0.path');
-    $this->get(route('transactions.attachments.download', [$transaction, $attachment]))->assertOk()->assertDownload('registration.pdf');
+    $this->getJson(protectedRecordRoute('transactions.show', $transaction))->assertOk()->assertJsonMissingPath('transaction.attachments.0.path');
+    $this->get(protectedRecordRoute('transactions.attachments.download', [$transaction, $attachment]))->assertOk()->assertDownload('registration.pdf');
     $ownershipOnly = User::create(['name' => 'Ownership Staff', 'username' => 'ownership-staff', 'password' => 'password']);
     $ownershipOnly->givePermissionTo(Permission::create(['name' => 'view ownerships', 'guard_name' => 'web']));
     $this->actingAs($ownershipOnly)->getJson(route('ownerships.show', $ownership))->assertOk()->assertJsonCount(0, 'ownership.attachments');
-    $this->get(route('ownerships.attachments.download', [$ownership, $attachment]))->assertForbidden();
+    $this->get(protectedRecordRoute('ownerships.attachments.download', [$ownership, $attachment]))->assertForbidden();
     $ownershipOnly->givePermissionTo('view transactions');
-    $this->getJson(route('ownerships.show', $ownership))->assertOk()->assertJsonPath('ownership.attachments.0.id', $attachment->id);
-    $this->get(route('ownerships.attachments.download', [$ownership, $attachment]))->assertDownload('registration.pdf');
+    $this->getJson(route('ownerships.show', $ownership))->assertOk()->assertJsonPath('ownership.attachments.0.id', referenceMatches($attachment));
+    $this->get(protectedRecordRoute('ownerships.attachments.download', [$ownership, $attachment]))->assertDownload('registration.pdf');
 });
 
 test('initial vehicle assignment is dated and prevents overlapping assignments', function () {
     $vehicle = Vehicle::create(['make_type' => 'Motorcycle', 'plate_number' => 'BASE-001']);
     $data = ['vehicle' => ['mode' => 'existing', 'id' => $vehicle->id], 'started_at' => today()->toDateString()];
     $this->postJson(route('franchise.vehicles.store', $this->franchise), $data)->assertCreated();
-    $this->getJson(route('transactions.options', $this->franchise))->assertOk()->assertJsonPath('current_vehicles.0.id', $vehicle->id);
+    $this->getJson(protectedRecordRoute('transactions.options', $this->franchise))->assertOk()->assertJsonPath('current_vehicles.0.id', referenceMatches($vehicle));
     $other = Franchise::create(['franchise_number' => 'F-OTHER']);
     $this->postJson(route('franchise.vehicles.store', $other), $data)->assertUnprocessable()->assertJsonValidationErrors('vehicle.id');
     $this->postJson(route('franchise.vehicles.store', $this->franchise), ['vehicle' => ['mode' => 'new', 'make_type' => 'Motorcycle', 'plate_number' => 'ROLLBACK-NEW'], 'started_at' => today()->toDateString()])->assertUnprocessable();
@@ -137,14 +137,14 @@ test('renewal snapshots requested details without modifying the assigned vehicle
     $vehicle = Vehicle::create(['make_type' => 'Motorcycle', 'plate_number' => 'OLD-001']);
     $this->franchise->vehicleAssignments()->create(['vehicle_id' => $vehicle->id, 'started_at' => today()->subYear()]);
     $this->franchise->ownerships()->create(['franchise_owner_id' => $this->owner->id, 'started_at' => today()->subYear()]);
-    $data = ['franchise_id' => $this->franchise->id, 'transaction_type' => 'renewal', 'vehicle' => ['mode' => 'existing', 'id' => $vehicle->id, 'make_type' => 'Updated motorcycle', 'plate_number' => 'NEW-001'], 'details' => [
-        'franchise_owner_id' => $this->owner->id, 'renewal_date' => '2026-11-17', 'previous_expiration_date' => '2026-11-17', 'new_expiration_date' => '2027-11-17',
+    $data = ['franchise_id' => recordReference($this->franchise), 'transaction_type' => 'renewal', 'vehicle' => ['mode' => 'existing', 'id' => recordReference($vehicle), 'make_type' => 'Updated motorcycle', 'plate_number' => 'NEW-001'], 'details' => [
+        'franchise_owner_id' => recordReference($this->owner), 'renewal_date' => '2026-11-17', 'previous_expiration_date' => '2026-11-17', 'new_expiration_date' => '2027-11-17',
     ]];
     $this->postJson(route('transactions.store'), $data)->assertCreated();
     expect($this->franchise->transactions()->sole()->vehicleDetails->vehicle_details['plate_number'])->toBe('NEW-001');
     expect($vehicle->fresh()->plate_number)->toBe('OLD-001');
     $other = Vehicle::create(['make_type' => 'Other']);
-    $data['vehicle']['id'] = $other->id;
+    $data['vehicle']['id'] = recordReference($other);
     $this->postJson(route('transactions.store'), $data)->assertUnprocessable()->assertJsonValidationErrors('vehicle.id');
 });
 
@@ -154,15 +154,15 @@ test('substitution can register a replacement without changing active assignment
     $data = vehicleApplication($this);
     $data['transaction_type'] = 'substitution';
     $data['certificate_issue_date'] = '2026-11-18';
-    $data['details'] = ['previous_vehicle_id' => $vehicle->id, 'substitution_date' => '2026-11-17', 'reason' => 'Replacement'];
+    $data['details'] = ['previous_vehicle_id' => recordReference($vehicle), 'substitution_date' => '2026-11-17', 'reason' => 'Replacement'];
     $this->postJson(route('transactions.store'), $data)->assertCreated();
     $transaction = $this->franchise->transactions()->sole();
-    $this->getJson(route('transactions.show', $transaction))->assertOk()->assertJsonPath('transaction.certificate_issue_date', '2026-11-18');
+    $this->getJson(protectedRecordRoute('transactions.show', $transaction))->assertOk()->assertJsonPath('transaction.certificate_issue_date', '2026-11-18');
     expect($transaction->substitution->new_vehicle_id)->toBe($transaction->vehicleDetails->vehicle_id);
     expect($this->franchise->vehicleAssignments()->sole()->vehicle_id)->toBe($vehicle->id);
 
     auth()->user()->givePermissionTo(Permission::create(['name' => 'process transactions', 'guard_name' => 'web']));
-    $this->patchJson(route('transactions.status.update', $transaction), ['status' => 'approved'])->assertOk();
+    $this->patchJson(protectedRecordRoute('transactions.status.update', $transaction), ['status' => 'approved'])->assertOk();
     expect($this->franchise->fresh()->date_issued->toDateString())->toBe('2026-11-18');
     expect($this->franchise->vehicleAssignments()->where('vehicle_id', $vehicle->id)->sole()->ended_at->toDateString())->toBe('2026-11-17');
     expect($this->franchise->vehicleAssignments()->whereNull('ended_at')->sole()->vehicle_id)->toBe($transaction->substitution->new_vehicle_id);
@@ -179,11 +179,11 @@ test('ownership transfer can replace the vehicle in the same approval', function
     $data['details'] = [
         'amendment_type' => 'transfer_ownership',
         'reason' => 'Sale with vehicle replacement',
-        'previous_owner_id' => $this->owner->id,
-        'new_owner_id' => $incoming->id,
+        'previous_owner_id' => recordReference($this->owner),
+        'new_owner_id' => recordReference($incoming),
         'transfer_date' => $date,
         'change_vehicle' => true,
-        'previous_vehicle_id' => $previous->id,
+        'previous_vehicle_id' => recordReference($previous),
     ];
 
     $this->postJson(route('transactions.store'), array_diff_key($data, ['vehicle' => true]))
@@ -198,7 +198,7 @@ test('ownership transfer can replace the vehicle in the same approval', function
     expect($attachment->franchise_ownership_id)->toBeNull();
 
     $this->staff->givePermissionTo(Permission::create(['name' => 'process transactions', 'guard_name' => 'web']));
-    $this->patchJson(route('transactions.status.update', $transaction), ['status' => 'approved'])->assertOk();
+    $this->patchJson(protectedRecordRoute('transactions.status.update', $transaction), ['status' => 'approved'])->assertOk();
     $ownership = $this->franchise->ownerships()->whereNull('ended_at')->sole();
     expect($ownership->franchise_owner_id)->toBe($incoming->id)
         ->and($attachment->fresh()->franchise_ownership_id)->toBe($ownership->id)
@@ -246,10 +246,10 @@ test('attachments cannot be downloaded through another transaction or without pe
     $transaction = $this->franchise->transactions()->sole();
     $attachment = $transaction->attachments()->sole();
     $other = $this->franchise->transactions()->create(['transaction_type' => 'application', 'date_filed' => today()]);
-    $this->get(route('transactions.attachments.download', [$other, $attachment]))->assertNotFound();
+    $this->get(protectedRecordRoute('transactions.attachments.download', [$other, $attachment]))->assertNotFound();
     $user = User::create(['name' => 'Other', 'username' => 'no-files', 'password' => 'password']);
-    $this->actingAs($user)->get(route('transactions.attachments.download', [$transaction, $attachment]))->assertForbidden();
-    $this->getJson(route('transactions.show', $transaction))->assertForbidden();
+    $this->actingAs($user)->get(protectedRecordRoute('transactions.attachments.download', [$transaction, $attachment]))->assertForbidden();
+    $this->getJson(protectedRecordRoute('transactions.show', $transaction))->assertForbidden();
     $this->postJson(route('franchise.vehicles.store', $this->franchise), [])->assertForbidden();
 });
 

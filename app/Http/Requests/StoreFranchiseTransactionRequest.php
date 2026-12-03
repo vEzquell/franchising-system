@@ -4,12 +4,33 @@ namespace App\Http\Requests;
 
 use App\Models\FranchiseVehicleAssignment;
 use App\Models\TransactionType;
+use App\Services\RecordReference;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreFranchiseTransactionRequest extends FormRequest
 {
     use ValidatesVehicle;
+
+    protected function prepareForValidation(): void
+    {
+        $references = app(RecordReference::class);
+        $fields = [
+            ...($this->routeIs('transactions.store') ? ['franchise_id' => 'franchises'] : []),
+            'vehicle.id' => 'vehicles',
+            'details.franchise_owner_id' => 'franchise_owners',
+            'details.previous_owner_id' => 'franchise_owners',
+            'details.new_owner_id' => 'franchise_owners',
+            'details.previous_vehicle_id' => 'vehicles',
+            'details.new_vehicle_id' => 'vehicles',
+        ];
+
+        foreach ($fields as $field => $table) {
+            if ($this->has($field)) {
+                $this->merge([$field => $references->validatedId($table, $this->input($field), $field)]);
+            }
+        }
+    }
 
     public function authorize(): bool
     {

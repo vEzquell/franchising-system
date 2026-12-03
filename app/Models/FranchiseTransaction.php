@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -24,6 +25,8 @@ class FranchiseTransaction extends Model
         'requirements_only',
     ];
 
+    protected $hidden = ['filing_group_id'];
+
     protected function casts(): array
     {
         return [
@@ -43,14 +46,17 @@ class FranchiseTransaction extends Model
         };
     }
 
-    public function attachmentOwnershipId(): ?int
+    /** @param Builder<FranchiseOwnership>|null $ownerships Older attachment backfills use the schema that predates reference-only ownerships. */
+    public function attachmentOwnershipId(?Builder $ownerships = null): ?int
     {
+        $ownerships ??= FranchiseOwnership::query();
+
         if ($this->transaction_type === 'amendment' && ($transfer = $this->amendment?->transfer)) {
             if ($this->status !== 'approved' || $transfer->transfer_date === null) {
                 return null;
             }
 
-            $ownershipIds = FranchiseOwnership::query()
+            $ownershipIds = $ownerships
                 ->where('franchise_id', $this->franchise_id)
                 ->where('franchise_owner_id', $transfer->new_owner_id)
                 ->whereDate('started_at', $transfer->transfer_date)
@@ -66,7 +72,7 @@ class FranchiseTransaction extends Model
             default => null,
         };
 
-        $ownershipIds = FranchiseOwnership::query()
+        $ownershipIds = $ownerships
             ->where('franchise_id', $this->franchise_id)
             ->when($ownerId !== null, fn ($query) => $query->where('franchise_owner_id', $ownerId))
             ->whereDate('started_at', '<=', $filingDate)

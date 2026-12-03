@@ -2,10 +2,24 @@
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
+
+test('signing in shares the account display information without its database ID', function () {
+    $user = User::create(['name' => 'Session User', 'username' => 'session-user', 'password' => 'password']);
+    $user->givePermissionTo(Permission::create(['name' => 'view dashboard', 'guard_name' => 'web']));
+
+    $this->post(route('login.post'), ['username' => $user->username, 'password' => 'password'])
+        ->assertRedirect(route('dashboard'));
+    $this->assertAuthenticatedAs($user);
+    $this->get(route('dashboard'))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('auth.user.username', $user->username)
+        ->where('auth.user.name', $user->name)
+        ->missing('auth.user.id'));
+});
 
 test('page access permits the corresponding management functions', function (string $section) {
     $user = User::create(['name' => 'Manager', 'username' => 'manager', 'password' => 'password']);

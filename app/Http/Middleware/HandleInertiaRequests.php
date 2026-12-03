@@ -45,7 +45,6 @@ class HandleInertiaRequests extends Middleware
 
             'auth' => [
                 'user' => $user?->only([
-                    'id',
                     'name',
                     'username',
                 ]),

@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\TransactionType;
+use App\Services\RecordReference;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -10,6 +11,31 @@ use Illuminate\Validation\Validator;
 
 class FileFranchiseTransactionsRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $references = app(RecordReference::class);
+        $this->merge(['franchise_id' => $references->validatedId('franchises', $this->input('franchise_id'), 'franchise_id')]);
+
+        $filings = $this->input('filings');
+        if (! is_array($filings) || ! array_is_list($filings)) {
+            return;
+        }
+
+        foreach ($filings as $filingIndex => $filing) {
+            $attachments = $filing['attachments'] ?? null;
+            if (! is_array($attachments) || ! array_is_list($attachments)) {
+                continue;
+            }
+
+            foreach ($attachments as $index => $attachment) {
+                if (isset($attachment['requirement_id'])) {
+                    $field = "filings.{$filingIndex}.attachments.{$index}.requirement_id";
+                    $this->merge([$field => $references->validatedId('requirements', $attachment['requirement_id'], $field)]);
+                }
+            }
+        }
+    }
+
     /**
      * Determine if the user is authorized to make this request.
      */

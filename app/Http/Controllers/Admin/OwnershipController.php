@@ -4,9 +4,14 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreOwnershipAttachmentsRequest;
+use App\Http\Requests\StorePreviousOwnershipRequest;
 use App\Models\Attachment;
+use App\Models\Franchise;
+use App\Models\FranchiseOwner;
 use App\Models\FranchiseOwnership;
 use App\Services\Admin\OwnershipService;
+use App\Services\RecordReference;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -30,18 +35,54 @@ class OwnershipController extends Controller
         return $request->wantsJson() ? response()->json($data) : Inertia::render('Admin/Ownership/Index', $data);
     }
 
-    public function show(Request $request, FranchiseOwnership $ownership): JsonResponse
+    public function show(Request $request, FranchiseOwnership $ownership, RecordReference $references): JsonResponse
     {
+        $ownership->load([
+            'franchise:id,franchise_number',
+            'owner:id,first_name,middle_name,last_name,suffix',
+            'attachments' => fn ($query) => $query
+                ->when(! $request->user()->can('view transactions'), fn ($query) => $query->whereNull('franchise_transaction_id'))
+                ->latest()->orderByDesc('id'),
+        ]);
+
         return response()->json([
-            'ownership' => $ownership->load([
-                'franchise:id,franchise_number',
-                'owner:id,first_name,middle_name,last_name,suffix',
-                'attachments' => fn ($query) => $query
-                    ->when(! $request->user()->can('view transactions'), fn ($query) => $query->whereNull('franchise_transaction_id'))
-                    ->latest()->orderByDesc('id'),
-            ]),
+            'ownership' => [
+                ...$ownership->toArray(),
+                'attachments' => $ownership->attachments->map($references->serialize(...)),
+            ],
             'can_delete_transaction_attachments' => $request->user()->can(['view transactions', 'process transactions']),
         ]);
+    }
+
+    public function franchises(Request $request, RecordReference $references): JsonResponse
+    {
+        $data = $request->validate(['search' => ['nullable', 'string', 'max:50']]);
+        $franchises = Franchise::query()->where('franchise_number', 'like', '%'.($data['search'] ?? '').'%')
+            ->orderBy('franchise_number')->limit(20)->get(['id', 'franchise_number']);
+
+        return response()->json(['franchises' => $franchises->map($references->serialize(...))]);
+    }
+
+    public function owners(Request $request, RecordReference $references): JsonResponse
+    {
+        $data = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
+        $owners = FranchiseOwner::query();
+        foreach (preg_split('/\s+/', $data['search'] ?? '', -1, PREG_SPLIT_NO_EMPTY) as $name) {
+            $owners->where(fn (Builder $query) => $query->where('first_name', 'like', '%'.$name.'%')
+                ->orWhere('middle_name', 'like', '%'.$name.'%')
+                ->orWhere('last_name', 'like', '%'.$name.'%')
+                ->orWhere('suffix', 'like', '%'.$name.'%'));
+        }
+
+        return response()->json(['owners' => $owners->orderBy('last_name')->orderBy('first_name')->orderBy('id')
+            ->limit(20)->get(['id', 'first_name', 'middle_name', 'last_name', 'suffix'])->map($references->serialize(...))]);
+    }
+
+    public function store(StorePreviousOwnershipRequest $request): JsonResponse
+    {
+        $this->service->createPrevious($request->validated());
+
+        return response()->json(['message' => 'Previous ownership added.'], 201);
     }
 
     public function storeAttachments(StoreOwnershipAttachmentsRequest $request, FranchiseOwnership $ownership): JsonResponse

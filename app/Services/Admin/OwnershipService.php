@@ -2,6 +2,7 @@
 
 namespace App\Services\Admin;
 
+use App\Models\Franchise;
 use App\Models\FranchiseOwnership;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -10,6 +11,8 @@ use Illuminate\Support\Facades\Storage;
 
 class OwnershipService
 {
+    public function __construct(private readonly OwnerService $owners) {}
+
     public function paginate(string $search = '', string $period = '', bool $includeTransactionAttachments = false): LengthAwarePaginator
     {
         $query = FranchiseOwnership::query()->with(['franchise:id,franchise_number', 'owner:id,first_name,middle_name,last_name,suffix'])
@@ -38,6 +41,33 @@ class OwnershipService
             DB::transaction(function () use ($ownership, $uploads, &$paths) {
                 $ownership = FranchiseOwnership::whereKey($ownership->id)->lockForUpdate()->firstOrFail();
                 app(AttachmentService::class)->store($ownership->attachments(), $uploads, 'ownership-attachments/'.$ownership->id, $paths);
+            });
+        } catch (\Throwable $exception) {
+            if ($paths) {
+                Storage::disk('local')->delete($paths);
+            }
+            throw $exception;
+        }
+    }
+
+    public function createPrevious(array $data): void
+    {
+        $paths = [];
+        try {
+            DB::transaction(function () use ($data, &$paths): void {
+                $franchise = Franchise::query()->lockForUpdate()->findOrFail($data['franchise_id']);
+                $overlaps = $franchise->ownerships()->onTimeline()->where('started_at', '<', $data['ended_at'])
+                    ->where(fn (Builder $period) => $period->whereNull('ended_at')->orWhere('ended_at', '>', $data['started_at']))
+                    ->exists();
+
+                $ownership = $franchise->ownerships()->create([
+                    'franchise_owner_id' => $data['franchise_owner_id'] ?? $this->owners->create($data['owner'])->id,
+                    'started_at' => $data['started_at'],
+                    'ended_at' => $data['ended_at'],
+                    'reference_only' => $overlaps,
+                ]);
+
+                app(AttachmentService::class)->store($ownership->attachments(), $data['attachments'] ?? [], 'ownership-attachments/'.$ownership->id, $paths);
             });
         } catch (\Throwable $exception) {
             if ($paths) {

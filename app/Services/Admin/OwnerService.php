@@ -19,7 +19,7 @@ class OwnerService
     public function transfer(Franchise $franchise, FranchiseTransfer $transfer): FranchiseOwnership
     {
         $date = $transfer->transfer_date->toDateString();
-        $ownerships = $franchise->ownerships()
+        $ownerships = $franchise->ownerships()->onTimeline()
             ->where(fn (Builder $query) => $query->whereNull('ended_at')->orWhereDate('ended_at', '>', $date))
             ->lockForUpdate()->get();
         $previous = $ownerships->count() === 1 ? $ownerships->sole() : null;
@@ -84,7 +84,7 @@ class OwnerService
             throw ValidationException::withMessages(['expiration_date' => 'The expiration date must be on or after the ownership start date.']);
         }
 
-        $overlaps = $franchise->ownerships()->where(fn (Builder $query) => $query
+        $overlaps = $franchise->ownerships()->onTimeline()->where(fn (Builder $query) => $query
             ->whereNull('ended_at')->orWhereDate('ended_at', '>', $startedAt))->exists();
         if ($overlaps) {
             throw ValidationException::withMessages(['franchise_id' => 'This franchise already has an overlapping ownership. Use an ownership transfer to change its owner.']);

@@ -33,11 +33,11 @@ test('approving a sticker transaction releases the franchise number suffix for t
         ->where('franchises.data.0.sticker_status', 'pending_release'));
 
     $this->postJson(route('transactions.file'), [
-        'franchise_id' => $this->franchise->id,
+        'franchise_id' => recordReference($this->franchise),
         'filings' => [['transaction_type' => $this->stickerType->code]],
     ])->assertCreated();
     $transaction = $this->franchise->transactions()->sole();
-    $statusUrl = route('transactions.status.update', $transaction);
+    $statusUrl = protectedRecordRoute('transactions.status.update', $transaction);
 
     $this->patchJson($statusUrl, ['status' => 'under_review'])->assertOk();
     $this->assertDatabaseCount('franchise_stickers', 0);
@@ -56,7 +56,7 @@ test('approving a sticker transaction releases the franchise number suffix for t
         'status' => 'pending',
         'date_filed' => today()->toDateString(),
     ]);
-    $this->patchJson(route('transactions.status.update', $duplicate), ['status' => 'approved'])->assertOk();
+    $this->patchJson(protectedRecordRoute('transactions.status.update', $duplicate), ['status' => 'approved'])->assertOk();
     $this->assertDatabaseCount('franchise_stickers', 1);
 
     $this->get(route('stickers.index', ['year' => $this->year - 1]))
@@ -99,7 +99,7 @@ test('a replacement stays pending until a new sticker transaction is approved', 
         'status' => 'pending',
         'date_filed' => today()->toDateString(),
     ]);
-    $this->patchJson(route('transactions.status.update', $transaction), ['status' => 'approved'])->assertOk();
+    $this->patchJson(protectedRecordRoute('transactions.status.update', $transaction), ['status' => 'approved'])->assertOk();
     $this->assertDatabaseCount('franchise_stickers', 2);
     $this->assertDatabaseHas('franchise_stickers', [
         'id' => $pending->id,

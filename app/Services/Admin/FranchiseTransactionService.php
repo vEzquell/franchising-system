@@ -3,6 +3,7 @@
 namespace App\Services\Admin;
 
 use App\Models\Franchise;
+use App\Models\FranchiseOwnership;
 use App\Models\FranchiseTransaction;
 use App\Models\Requirement;
 use App\Models\TransactionType;
@@ -31,7 +32,7 @@ class FranchiseTransactionService
 
             if ($status === 'approved') {
                 if ($transaction->requirements_only && $transaction->attachments()->whereNull('franchise_ownership_id')->exists()) {
-                    $ownershipId = $transaction->attachmentOwnershipId();
+                    $ownershipId = $transaction->attachmentOwnershipId(FranchiseOwnership::query()->onTimeline());
                     if ($ownershipId === null) {
                         throw ValidationException::withMessages(['status' => 'Assign exactly one franchise owner for the filing date before approving its attachments.']);
                     }
@@ -269,7 +270,7 @@ class FranchiseTransactionService
                         $data['attachments'],
                         'transaction-attachments/'.$transaction->id,
                         $storedPaths,
-                        $transaction->attachmentOwnershipId(),
+                        $transaction->attachmentOwnershipId(FranchiseOwnership::query()->onTimeline()),
                     );
                 }
 

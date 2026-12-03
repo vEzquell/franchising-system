@@ -112,6 +112,9 @@ Route::middleware('auth')->group(function () {
     // Ownership records and historical documents
     Route::middleware('can:view ownerships')->prefix('ownerships')->name('ownerships.')->group(function () {
         Route::get('/', [OwnershipController::class, 'index'])->name('index');
+        Route::post('/', [OwnershipController::class, 'store'])->name('store');
+        Route::get('/options/franchises', [OwnershipController::class, 'franchises'])->name('franchises');
+        Route::get('/options/owners', [OwnershipController::class, 'owners'])->name('owners');
         Route::get('/{ownership}', [OwnershipController::class, 'show'])->name('show');
         Route::post('/{ownership}/attachments', [OwnershipController::class, 'storeAttachments'])->name('attachments.store');
         Route::get('/{ownership}/attachments/{attachment}', [OwnershipController::class, 'download'])->name('attachments.download');

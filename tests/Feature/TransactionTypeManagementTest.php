@@ -46,9 +46,9 @@ test('general types support requirements, filing, and approval after deactivatio
     expect(Requirement::sole()->type->is($type))->toBeTrue();
 
     $this->getJson(route('transactions.index'))->assertOk()->assertJsonFragment(['value' => $type->code, 'label' => 'Certified copy', 'workflow' => 'general']);
-    $this->getJson(route('transactions.options', $franchise))->assertOk()->assertJsonPath('requirements.0.transaction_type', $type->code);
+    $this->getJson(protectedRecordRoute('transactions.options', $franchise))->assertOk()->assertJsonPath('requirements.0.transaction_type', $type->code);
 
-    $payload = ['franchise_id' => $franchise->id, 'transaction_type' => $type->code, 'remarks' => 'For filing'];
+    $payload = ['franchise_id' => recordReference($franchise), 'transaction_type' => $type->code, 'remarks' => 'For filing'];
     $this->postJson(route('transactions.store'), [...$payload, 'certificate_issue_date' => '2026-01-01'])
         ->assertUnprocessable()->assertJsonValidationErrors('certificate_issue_date');
     $this->postJson(route('transactions.store'), [...$payload, 'attachments' => [[
@@ -62,10 +62,10 @@ test('general types support requirements, filing, and approval after deactivatio
     $this->postJson(route('transactions.store'), $payload)->assertUnprocessable()->assertJsonValidationErrors('transaction_type');
     $this->getJson(route('transactions.index'))->assertOk()->assertJsonCount(4, 'transactionTypes')
         ->assertJsonPath('transactions.data.0.type.name', 'Certified copy');
-    $this->getJson(route('transactions.show', $transaction))->assertOk()
+    $this->getJson(protectedRecordRoute('transactions.show', $transaction))->assertOk()
         ->assertJsonPath('transaction.type.name', 'Certified copy')->assertJsonPath('transaction.remarks', 'For filing');
 
-    $this->patchJson(route('transactions.status.update', $transaction), ['status' => 'approved'])->assertOk();
+    $this->patchJson(protectedRecordRoute('transactions.status.update', $transaction), ['status' => 'approved'])->assertOk();
     expect($transaction->fresh()->status)->toBe('approved');
     expect($franchise->fresh()->date_issued->toDateString())->toBe('2025-01-10');
     expect($franchise->fresh()->expiration_date->toDateString())->toBe('2026-01-10');

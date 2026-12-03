@@ -1,5 +1,8 @@
 <?php
 
+use App\Models\FranchiseOwnership;
+use App\Services\RecordReference;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -47,4 +50,26 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+function recordReference(Model $record): string
+{
+    return app(RecordReference::class)->encrypt($record->getTable(), $record->getKey());
+}
+
+function referenceMatches(Model $record): Closure
+{
+    return fn (mixed $reference): bool => app(RecordReference::class)->decrypt($record->getTable(), $reference) === $record->getKey();
+}
+
+function protectedRecordRoute(string $name, Model|array $parameters): string
+{
+    $parameters = $parameters instanceof Model ? [$parameters] : $parameters;
+
+    return route($name, array_map(
+        fn (mixed $parameter): mixed => $parameter instanceof Model && ! $parameter instanceof FranchiseOwnership
+            ? recordReference($parameter)
+            : $parameter,
+        $parameters,
+    ));
 }
