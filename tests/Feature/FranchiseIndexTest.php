@@ -26,6 +26,181 @@ test('franchise listing requires authentication and page permission', function (
     $this->getJson(route('franchise.index'))->assertOk();
 });
 
+test('franchise details count distinct owners and protect contact information and attachments', function () {
+    $franchise = Franchise::create(['franchise_number' => 'F-DETAILS']);
+    $other = Franchise::create(['franchise_number' => 'F-OTHER']);
+    $current = FranchiseOwner::create([
+        'first_name' => 'Ana', 'last_name' => 'Cruz', 'address' => '12 Pier Road', 'contact_number' => '09123456789',
+    ]);
+    $past = FranchiseOwner::create(['first_name' => 'Ben', 'last_name' => 'Reyes']);
+    $future = FranchiseOwner::create(['first_name' => 'Cara', 'last_name' => 'Santos']);
+    $ownership = $franchise->ownerships()->create(['franchise_owner_id' => $current->id, 'started_at' => today()]);
+    $franchise->ownerships()->create(['franchise_owner_id' => $past->id, 'started_at' => today()->subYears(4), 'ended_at' => today()->subYears(3)]);
+    $franchise->ownerships()->create(['franchise_owner_id' => $past->id, 'started_at' => today()->subYears(2), 'ended_at' => today()]);
+    $franchise->ownerships()->create(['franchise_owner_id' => $future->id, 'started_at' => today()->addYear()]);
+    $other->ownerships()->create(['franchise_owner_id' => $future->id, 'started_at' => today()->subYear()]);
+
+    $vehicle = Vehicle::create(['make_type' => 'Honda TMX', 'plate_number' => 'CURRENT']);
+    $retired = Vehicle::create(['make_type' => 'Kawasaki', 'plate_number' => 'RETIRED']);
+    $franchise->vehicleAssignments()->create(['vehicle_id' => $vehicle->id, 'started_at' => today()->subYear()]);
+    $franchise->vehicleAssignments()->create(['vehicle_id' => $retired->id, 'started_at' => today()->subYears(2), 'ended_at' => today()->subYear()]);
+
+    $attachmentMetadata = [
+        'document_type' => 'Requirement', 'document_name' => 'Clearance', 'original_name' => 'clearance.pdf',
+        'disk' => 'local', 'mime_type' => 'application/pdf', 'size' => 10,
+    ];
+    $attachment = $ownership->attachments()->create([...$attachmentMetadata, 'path' => 'ownership-clearance.pdf']);
+    $transaction = $franchise->transactions()->create(['transaction_type' => 'renewal', 'date_filed' => today(), 'status' => 'approved']);
+    $ownership->attachments()->create([...$attachmentMetadata, 'path' => 'transaction-clearance.pdf', 'franchise_transaction_id' => $transaction->id]);
+
+    $url = protectedRecordRoute('franchise.details', $franchise);
+    $this->getJson($url)->assertUnauthorized();
+    $this->actingAs($this->viewer)->getJson(route('franchise.details', $franchise))->assertNotFound();
+    $this->getJson($url)->assertOk()
+        ->assertJsonPath('franchise.franchise_number', 'F-DETAILS')
+        ->assertJsonPath('owner_count', 2)
+        ->assertJsonCount(1, 'current_ownerships')
+        ->assertJsonPath('current_ownerships.0.owner.first_name', 'Ana')
+        ->assertJsonMissingPath('current_ownerships.0.owner.contact_number')
+        ->assertJsonMissingPath('current_ownerships.0.attachments')
+        ->assertJsonPath('default_attachment_id', null)
+        ->assertJsonCount(1, 'vehicles')
+        ->assertJsonPath('vehicles.0.plate_number', 'CURRENT');
+
+    $this->viewer->givePermissionTo(Permission::create(['name' => 'view ownerships', 'guard_name' => 'web']));
+    $this->getJson($url)->assertOk()->assertJsonCount(1, 'current_ownerships.0.attachments')
+        ->assertJsonPath('current_ownerships.0.attachments.0.id', referenceMatches($attachment))
+        ->assertJsonPath('default_attachment_id', referenceMatches($attachment))
+        ->assertJsonMissingPath('current_ownerships.0.attachments.0.path')
+        ->assertJsonMissingPath('current_ownerships.0.owner.address');
+
+    $this->viewer->givePermissionTo(Permission::create(['name' => 'view owners', 'guard_name' => 'web']));
+    $this->viewer->givePermissionTo(Permission::create(['name' => 'view transactions', 'guard_name' => 'web']));
+    $this->getJson($url)->assertOk()->assertJsonCount(2, 'current_ownerships.0.attachments')
+        ->assertJsonPath('current_ownerships.0.owner.contact_number', '09123456789')
+        ->assertJsonPath('current_ownerships.0.owner.address', '12 Pier Road');
+});
+
+test('staff can edit only the current owner of the selected franchise and cannot overlap ownership periods', function () {
+    $franchise = Franchise::create(['franchise_number' => 'F-OWNER-EDIT']);
+    $otherFranchise = Franchise::create(['franchise_number' => 'F-OWNER-OTHER']);
+    $owner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
+    $previous = $franchise->ownerships()->create([
+        'franchise_owner_id' => $owner->id, 'started_at' => today()->subYears(3), 'ended_at' => today()->subYears(2),
+    ]);
+    $current = $franchise->ownerships()->create(['franchise_owner_id' => $owner->id, 'started_at' => today()->subYear()]);
+    $unrelated = $otherFranchise->ownerships()->create(['franchise_owner_id' => $owner->id, 'started_at' => today()->subYear()]);
+    $url = protectedRecordRoute('franchise.details.owner.update', [$franchise, $current->id]);
+    $data = [
+        'first_name' => 'Anna', 'last_name' => 'Reyes', 'middle_name' => 'M.', 'suffix' => null,
+        'address' => 'New address', 'contact_number' => '09123456789', 'started_at' => today()->subYears(2)->toDateString(),
+    ];
+
+    $this->patchJson($url, $data)->assertUnauthorized();
+    $this->actingAs($this->viewer)->patchJson($url, $data)->assertForbidden();
+    $this->viewer->givePermissionTo(Permission::create(['name' => 'view owners', 'guard_name' => 'web']));
+    $this->patchJson(protectedRecordRoute('franchise.details.owner.update', [$franchise, $previous->id]), $data)->assertNotFound();
+    $this->patchJson(protectedRecordRoute('franchise.details.owner.update', [$franchise, $unrelated->id]), $data)->assertNotFound();
+    $this->patchJson($url, [...$data, 'started_at' => today()->addDay()->toDateString()])->assertUnprocessable()->assertJsonValidationErrors('started_at');
+    $this->patchJson($url, [...$data, 'started_at' => today()->subYears(3)->toDateString()])->assertUnprocessable()->assertJsonValidationErrors('started_at');
+    expect($owner->fresh()->first_name)->toBe('Ana');
+
+    $this->patchJson($url, [...$data, 'franchise_owner_id' => $owner->id + 100])->assertOk()
+        ->assertJsonPath('record.owner.first_name', 'Anna')
+        ->assertJsonPath('record.owner.contact_number', '09123456789');
+    $this->assertDatabaseHas('franchise_owners', ['id' => $owner->id, 'address' => 'New address']);
+    expect($current->fresh()->started_at->toDateString())->toBe($data['started_at'])
+        ->and($current->fresh()->franchise_owner_id)->toBe($owner->id)
+        ->and($previous->fresh()->ended_at->toDateString())->toBe($data['started_at']);
+});
+
+test('vehicle corrections target only a current assignment and preserve the assignment when details are invalid', function () {
+    $franchise = Franchise::create(['franchise_number' => 'F-VEHICLE-EDIT']);
+    $other = Franchise::create(['franchise_number' => 'F-VEHICLE-OTHER']);
+    $vehicle = Vehicle::create(['make_type' => 'Yamaha', 'plate_number' => 'OLD']);
+    $pastVehicle = Vehicle::create(['make_type' => 'Honda', 'plate_number' => 'PAST']);
+    $otherVehicle = Vehicle::create(['make_type' => 'Kawasaki', 'plate_number' => 'OTHER']);
+    $assignment = $franchise->vehicleAssignments()->create(['vehicle_id' => $vehicle->id, 'started_at' => today()->subYear()]);
+    $franchise->vehicleAssignments()->create(['vehicle_id' => $pastVehicle->id, 'started_at' => today()->subYears(2), 'ended_at' => today()->subYear()]);
+    $other->vehicleAssignments()->create(['vehicle_id' => $otherVehicle->id, 'started_at' => today()->subYear()]);
+    $url = protectedRecordRoute('franchise.details.vehicle.update', [$franchise, $vehicle->id]);
+    $data = ['make_type' => 'Yamaha Mio', 'plate_number' => 'NEW', 'motor_number' => 'ENGINE', 'chassis_number' => 'CHASSIS'];
+
+    $this->patchJson($url, $data)->assertUnauthorized();
+    $this->actingAs($this->viewer)->patchJson(protectedRecordRoute('franchise.details.vehicle.update', [$franchise, $pastVehicle->id]), $data)->assertNotFound();
+    $this->patchJson(protectedRecordRoute('franchise.details.vehicle.update', [$franchise, $otherVehicle->id]), $data)->assertNotFound();
+    $this->patchJson($url, ['make_type' => 'Yamaha'])->assertUnprocessable()->assertJsonValidationErrors('plate_number');
+    $this->patchJson($url, $otherVehicle->only(array_keys($data)))->assertUnprocessable()->assertJsonValidationErrors('plate_number');
+    expect($vehicle->fresh()->plate_number)->toBe('OLD');
+
+    $this->patchJson($url, [...$data, 'vehicle_id' => $otherVehicle->id])->assertOk()
+        ->assertJsonPath('record.plate_number', 'NEW')->assertJsonPath('record.chassis_number', 'CHASSIS');
+    $this->assertDatabaseHas('vehicles', ['id' => $vehicle->id, ...$data]);
+    expect($assignment->fresh()->vehicle_id)->toBe($vehicle->id);
+    $this->assertDatabaseCount('franchise_vehicle_assignments', 3);
+});
+
+test('the default franchise preview selects the newest visible certificate ahead of newer documents', function () {
+    $franchise = Franchise::create(['franchise_number' => 'F-CERTIFICATE']);
+    $owner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
+    $ownership = $franchise->ownerships()->create(['franchise_owner_id' => $owner->id, 'started_at' => today()->subYear()]);
+    $metadata = [
+        'document_type' => 'PDF', 'original_name' => 'upload.pdf', 'disk' => 'local',
+        'mime_type' => 'application/pdf', 'size' => 10,
+    ];
+    $older = $ownership->attachments()->create([...$metadata, 'document_name' => '2025 franchise certificate', 'path' => 'older-certificate.pdf']);
+    $this->travel(1)->minute();
+    $latest = $ownership->attachments()->create([...$metadata, 'document_name' => 'FRANCHISE CERTIFICATE', 'path' => 'latest-certificate.pdf']);
+    $this->travel(1)->minute();
+    $ownership->attachments()->create([...$metadata, 'document_name' => 'Clearance', 'path' => 'clearance.pdf']);
+    $transaction = $franchise->transactions()->create(['transaction_type' => 'renewal', 'date_filed' => today(), 'status' => 'approved']);
+    $transactionCertificate = $ownership->attachments()->create([
+        ...$metadata,
+        'document_type' => 'Franchise certificate',
+        'document_name' => 'Renewal certificate',
+        'path' => 'renewal.pdf',
+        'franchise_transaction_id' => $transaction->id,
+    ]);
+
+    $url = protectedRecordRoute('franchise.details', $franchise);
+    $this->viewer->givePermissionTo(Permission::create(['name' => 'view ownerships', 'guard_name' => 'web']));
+    $this->actingAs($this->viewer)->getJson($url)->assertOk()
+        ->assertJsonPath('default_attachment_id', referenceMatches($latest));
+
+    $latest->delete();
+    $this->getJson($url)->assertOk()->assertJsonPath('default_attachment_id', referenceMatches($older));
+
+    $this->viewer->givePermissionTo(Permission::create(['name' => 'view transactions', 'guard_name' => 'web']));
+    $this->getJson($url)->assertOk()->assertJsonPath('default_attachment_id', referenceMatches($transactionCertificate));
+});
+
+test('past ownership history requires both permissions and returns only ended periods for the selected franchise', function () {
+    $franchise = Franchise::create(['franchise_number' => 'F-PREVIOUS-OWNERS']);
+    $other = Franchise::create(['franchise_number' => 'F-UNRELATED']);
+    $owner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
+    $previous = $franchise->ownerships()->create([
+        'franchise_owner_id' => $owner->id, 'started_at' => today()->subYear(), 'ended_at' => today(), 'reference_only' => true,
+    ]);
+    $franchise->ownerships()->create(['franchise_owner_id' => $owner->id, 'started_at' => today()]);
+    $franchise->ownerships()->create(['franchise_owner_id' => $owner->id, 'started_at' => today()->addYear()]);
+    $other->ownerships()->create(['franchise_owner_id' => $owner->id, 'started_at' => today()->subYear(), 'ended_at' => today()]);
+
+    $permission = Permission::create(['name' => 'view ownerships', 'guard_name' => 'web']);
+    $franchisePermission = Permission::findByName('view franchise', 'web');
+    $url = protectedRecordRoute('franchise.details.ownerships', $franchise);
+
+    $this->actingAs($this->viewer)->getJson($url)->assertForbidden();
+    $this->viewer->givePermissionTo($permission);
+    $this->viewer->revokePermissionTo($franchisePermission);
+    $this->getJson($url)->assertForbidden();
+    $this->viewer->givePermissionTo($franchisePermission);
+    $this->getJson($url.'?page=0')->assertUnprocessable();
+    $this->getJson($url)->assertOk()->assertJsonCount(1, 'ownerships.data')
+        ->assertJsonPath('ownerships.data.0.id', $previous->id)
+        ->assertJsonPath('ownerships.data.0.reference_only', true)
+        ->assertJsonMissingPath('ownerships.data.0.attachments');
+});
+
 test('existing approved requirement filings appear with the filing owner documents after backfill', function () {
     Storage::fake('local');
     $franchise = Franchise::create(['franchise_number' => 'F-REQUIREMENTS']);

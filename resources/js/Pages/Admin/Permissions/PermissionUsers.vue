@@ -90,7 +90,7 @@ onBeforeUnmount(() => { clearTimeout(timer); request?.abort() })
 
 <template>
     <Teleport to="body">
-        <dialog ref="dialog" aria-labelledby="permission-users-title" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-xl border border-blue-200 bg-white shadow-xl backdrop:bg-black/50" @cancel.prevent="close">
+        <dialog ref="dialog" aria-labelledby="permission-users-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto" @cancel.prevent="close">
             <div class="flex items-start justify-between gap-3 border-b border-blue-100 p-5">
                 <div class="min-w-0">
                     <h2 id="permission-users-title" class="text-lg font-bold text-[#0D47A1]">User assignments</h2>

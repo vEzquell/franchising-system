@@ -73,6 +73,17 @@ class OwnerService
         return $this->saveFranchiseSetup($data, $owner);
     }
 
+    /** @param array{first_name: string, last_name: string, middle_name?: ?string, suffix?: ?string} $name */
+    public function hasMatchingName(array $name): bool
+    {
+        return FranchiseOwner::query()
+            ->whereRaw('LOWER(TRIM(first_name)) = ?', [mb_strtolower(trim($name['first_name']))])
+            ->whereRaw('LOWER(TRIM(last_name)) = ?', [mb_strtolower(trim($name['last_name']))])
+            ->whereRaw("LOWER(TRIM(REPLACE(COALESCE(middle_name, ''), '.', ''))) = ?", [mb_strtolower(trim(str_replace('.', '', $name['middle_name'] ?? '')))])
+            ->whereRaw("LOWER(TRIM(COALESCE(suffix, ''))) = ?", [mb_strtolower(trim($name['suffix'] ?? ''))])
+            ->exists();
+    }
+
     private function createOwnership(FranchiseOwner $owner, Franchise $franchise, array $data): FranchiseOwnership
     {
         $startedAt = $franchise->date_issued?->toDateString() ?? $data['started_at'] ?? null;
@@ -148,5 +159,29 @@ class OwnerService
         $owner->update($data);
 
         return $owner;
+    }
+
+    public function updateCurrent(Franchise $franchise, string $ownershipId, array $data): FranchiseOwnership
+    {
+        return DB::transaction(function () use ($franchise, $ownershipId, $data): FranchiseOwnership {
+            $franchise = Franchise::query()->lockForUpdate()->findOrFail($franchise->id);
+            $ownership = $franchise->ownerships()->onTimeline()->current()->findOrFail($ownershipId);
+            $startedAt = $data['started_at'];
+
+            if ($startedAt !== $ownership->started_at->toDateString()) {
+                $overlaps = $franchise->ownerships()->onTimeline()->whereKeyNot($ownership->id)
+                    ->when($ownership->ended_at, fn (Builder $query) => $query->whereDate('started_at', '<', $ownership->ended_at))
+                    ->where(fn (Builder $query) => $query->whereNull('ended_at')->orWhereDate('ended_at', '>', $startedAt))
+                    ->exists();
+
+                if ($overlaps) {
+                    throw ValidationException::withMessages(['started_at' => 'This start date overlaps another ownership period.']);
+                }
+
+                $ownership->update(['started_at' => $startedAt]);
+            }
+
+            return $ownership->setRelation('owner', $this->update($ownership->owner, Arr::except($data, ['started_at'])));
+        });
     }
 }

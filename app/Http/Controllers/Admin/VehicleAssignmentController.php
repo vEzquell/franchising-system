@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AssignVehicleRequest;
+use App\Http\Requests\SaveCurrentVehicleRequest;
 use App\Models\Franchise;
 use App\Models\Vehicle;
 use App\Services\Admin\VehicleService;
@@ -25,5 +26,12 @@ class VehicleAssignmentController extends Controller
         $service->assign($franchise, $request->validated());
 
         return response()->json(['message' => 'Vehicle assigned.'], 201);
+    }
+
+    public function updateCurrent(SaveCurrentVehicleRequest $request, Franchise $franchise, string $vehicle, VehicleService $service): JsonResponse
+    {
+        $updated = $service->updateCurrent($franchise, $vehicle, $request->validated());
+
+        return response()->json(['record' => $updated->only(['make_type', 'plate_number', 'motor_number', 'chassis_number'])]);
     }
 }

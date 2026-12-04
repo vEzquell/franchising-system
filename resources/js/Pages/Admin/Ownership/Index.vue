@@ -1,7 +1,8 @@
 <script setup>
     import { inject, onBeforeUnmount, ref, watch } from 'vue'
     import { Head, usePage } from '@inertiajs/vue3'
-    import { Eye, FileText, Search, Paperclip, ChevronLeft, ChevronRight, Plus } from 'lucide-vue-next'
+    import { AlertCircle, CheckCircle2, Eye, FileText, Search, Paperclip, ChevronLeft, ChevronRight, Loader2, Plus, X } from 'lucide-vue-next'
+    import AdminPageHeading from '@/Components/AdminPageHeading.vue'
     import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
     import Documents from './Documents.vue'
     import CreatePrevious from './CreatePrevious.vue'
@@ -25,6 +26,18 @@
 
     const fullName = owner => formatOwnerName(owner) || 'Unknown owner'
     const date = value => value?.slice(0, 10) ?? ''
+
+    const periodOptions = [
+        { value: '', label: 'All' },
+        { value: 'current', label: 'Current' },
+        { value: 'previous', label: 'Previous' },
+        { value: 'upcoming', label: 'Upcoming' },
+    ]
+    const periodStyles = {
+        Current: { badge: 'bg-emerald-50/90 text-emerald-800 ring-emerald-600/20', dot: 'bg-emerald-500' },
+        Previous: { badge: 'bg-slate-100 text-slate-700 ring-slate-500/20', dot: 'bg-slate-400' },
+        Upcoming: { badge: 'bg-amber-50/90 text-amber-800 ring-amber-600/20', dot: 'bg-amber-500' },
+    }
 
     const state = ownership => date(ownership.started_at) > props.today ? 'Upcoming' : ownership.ended_at && date(ownership.ended_at) <= props.today ? 'Previous' : 'Current'
     function openDocuments(ownership, mode) {
@@ -64,46 +77,148 @@
     onBeforeUnmount(() => { clearTimeout(timer); request?.abort() })
 </script>
 <template>
-    <Head title="Ownership" />
     <AuthenticatedLayout>
-        <div class="min-h-full bg-[#E3F2FD]/30 p-4 md:p-6">
-            <p v-if="notice" role="status" class="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-800">{{ notice }}</p>
-            <p v-if="errorMessage" role="alert" class="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ errorMessage }} <button type="button" class="underline" @click="load()">Retry</button></p>
-            <p v-if="loading" role="status" class="mb-3 text-sm text-gray-500">Loading ownership records...</p>
-            <div class="overflow-hidden rounded-xl border border-[#90CAF9]/50 bg-white shadow-sm">
-                <div class="flex flex-col gap-4 border-b border-[#E3F2FD] p-5 xl:flex-row xl:items-center xl:justify-between">
-                    <div><div class="flex items-center gap-2"><FileText class="h-6 w-6 text-[#0D47A1]" /><h1 class="text-xl font-bold text-[#0D47A1]">Ownership</h1></div><p class="mt-1 text-sm text-gray-500">Ownership history and franchise documents, including previous owners.</p></div>
-                    <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                        <div class="relative"><Search aria-hidden="true" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2196F3]" /><input v-model="search" type="search" aria-label="Search ownership by franchise number or owner" maxlength="255" placeholder="Franchise number or owner..." class="w-full rounded-lg border border-[#90CAF9] py-2.5 pl-10 pr-4 text-sm sm:w-72" /></div>
-                        <select v-model="period" aria-label="Filter ownership period" class="rounded-lg border border-[#90CAF9] bg-white px-3 py-2.5 text-sm"><option value="">All ownerships</option><option value="current">Current</option><option value="previous">Previous</option><option value="upcoming">Upcoming</option></select>
-                        <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#2196F3] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0D47A1]" @click="addingOwnership = true"><Plus aria-hidden="true" class="h-4 w-4" /> Add ownership</button>
+        <Head title="Ownership" />
+
+        <div class="admin-page">
+            <div class="w-full min-w-0 space-y-5">
+                <div v-if="notice" role="status" class="flex items-center justify-between gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/90 px-4 py-3 text-sm font-medium text-emerald-900 shadow-xs">
+                    <div class="flex items-center gap-2.5">
+                        <CheckCircle2 aria-hidden="true" class="h-4 w-4 shrink-0 text-emerald-600" />
+                        <span>{{ notice }}</span>
+                    </div>
+                    <button type="button" aria-label="Dismiss notice" class="rounded-lg p-1 text-emerald-700 hover:bg-emerald-100" @click="notice = ''">
+                        <X aria-hidden="true" class="h-4 w-4" />
+                    </button>
+                </div>
+                <div v-if="errorMessage" role="alert" class="flex items-center justify-between gap-3 rounded-xl border border-rose-200/80 bg-rose-50/90 px-4 py-3 text-sm font-medium text-rose-900 shadow-xs">
+                    <div class="flex items-center gap-2.5">
+                        <AlertCircle aria-hidden="true" class="h-4 w-4 shrink-0 text-rose-600" />
+                        <span>{{ errorMessage }}</span>
+                    </div>
+                    <button type="button" class="shrink-0 rounded-lg bg-white px-3 py-1 text-xs font-semibold text-rose-800 shadow-2xs ring-1 ring-inset ring-rose-300 hover:bg-rose-50" @click="load()">Retry</button>
+                </div>
+
+                <div class="admin-panel">
+                    <div class="admin-panel-header space-y-4">
+                        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                            <AdminPageHeading title="Ownership" :icon="FileText" :count="ownerships.total">
+                                Browse ownership history and franchise documents.
+                            </AdminPageHeading>
+
+                            <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+                                <div class="relative flex-1 sm:w-72">
+                                    <Search aria-hidden="true" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2196F3]" />
+                                    <input
+                                        v-model="search"
+                                        type="search"
+                                        aria-label="Search ownership by franchise number or owner"
+                                        maxlength="255"
+                                        placeholder="Franchise # or owner..."
+                                        class="admin-search pr-9"
+                                    />
+                                    <Loader2 v-if="loading" aria-hidden="true" class="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#2196F3]" />
+                                    <button v-else-if="search" type="button" aria-label="Clear search" class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" @click="search = ''">
+                                        <X aria-hidden="true" class="h-3.5 w-3.5" />
+                                    </button>
+                                </div>
+                                <button type="button" class="admin-primary-button" @click="addingOwnership = true">
+                                    <Plus aria-hidden="true" class="h-4 w-4" />
+                                    Add Ownership
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                            <div role="group" aria-label="Filter by ownership period" class="flex flex-wrap items-center gap-1.5">
+                                <button
+                                    v-for="option in periodOptions"
+                                    :key="option.value"
+                                    type="button"
+                                    :aria-pressed="period === option.value"
+                                    class="rounded-full px-3 py-1 text-xs font-semibold transition-colors"
+                                    :class="period === option.value ? 'bg-[#0D47A1] text-white shadow-2xs' : 'bg-[#E3F2FD]/60 text-[#0D47A1]/80 hover:bg-[#E3F2FD] hover:text-[#0D47A1]'"
+                                    @click="period = option.value"
+                                >
+                                    {{ option.label }}
+                                </button>
+                            </div>
+                            <p v-if="loading" role="status" class="text-xs font-medium text-[#2196F3]">Updating records…</p>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto" :aria-busy="loading">
+                        <table class="w-full min-w-[850px] text-left text-sm">
+                            <thead class="admin-table-head">
+                                <tr>
+                                    <th scope="col" class="px-5 py-3.5">#</th>
+                                    <th scope="col" class="px-5 py-3.5">Franchise number</th>
+                                    <th scope="col" class="px-5 py-3.5">Owner</th>
+                                    <th scope="col" class="px-5 py-3.5">Started</th>
+                                    <th scope="col" class="px-5 py-3.5">Ended</th>
+                                    <th scope="col" class="px-5 py-3.5">Period</th>
+                                    <th scope="col" class="px-5 py-3.5">Documents</th>
+                                    <th scope="col" class="px-5 py-3.5 text-center">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody class="admin-table-body" :class="{ 'opacity-60': loading }">
+                                <tr v-for="(ownership, index) in ownerships.data" :key="ownership.id" class="transition-colors hover:bg-[#E3F2FD]/30">
+                                    <td class="px-5 py-4 font-mono text-xs text-slate-400">{{ ownerships.from + index }}</td>
+                                    <td class="px-5 py-4 font-mono font-bold tracking-tight text-slate-900">{{ ownership.franchise?.franchise_number }}</td>
+                                    <td class="px-5 py-4 font-medium text-slate-800">{{ fullName(ownership.owner) }}</td>
+                                    <td class="px-5 py-4 text-xs font-medium text-slate-600">{{ date(ownership.started_at) }}</td>
+                                    <td class="px-5 py-4 text-xs font-medium text-slate-600">{{ date(ownership.ended_at) || 'Present' }}</td>
+                                    <td class="px-5 py-4">
+                                        <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset" :class="periodStyles[state(ownership)].badge">
+                                            <span class="h-1.5 w-1.5 rounded-full" :class="periodStyles[state(ownership)].dot"></span>
+                                            {{ state(ownership) }}
+                                        </span>
+                                    </td>
+                                    <td class="px-5 py-4 text-xs font-medium tabular-nums text-slate-600">{{ ownership.attachments_count }}</td>
+                                    <td class="px-5 py-4">
+                                        <div class="flex items-center justify-center gap-1.5">
+                                            <button type="button" title="View attachments" :aria-label="`View attachments for ${fullName(ownership.owner)}`" class="rounded-xl border border-slate-200/80 bg-white p-2 text-slate-600 shadow-2xs transition-colors hover:border-[#90CAF9] hover:bg-[#E3F2FD]/60 hover:text-[#0D47A1]" @click="openDocuments(ownership, 'view')">
+                                                <Eye aria-hidden="true" class="h-4 w-4" />
+                                            </button>
+                                            <button type="button" title="Add attachments" :aria-label="`Add attachments for ${fullName(ownership.owner)}`" class="rounded-xl border border-blue-200/80 bg-blue-50/70 p-2 text-[#0D47A1] shadow-2xs transition-colors hover:border-blue-300 hover:bg-blue-100" @click="openDocuments(ownership, 'add')">
+                                                <Paperclip aria-hidden="true" class="h-4 w-4" />
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                <tr v-if="!ownerships.data.length">
+                                    <td colspan="8" class="px-5 py-16 text-center">
+                                        <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E3F2FD] text-[#2196F3]">
+                                            <FileText aria-hidden="true" class="h-6 w-6" />
+                                        </div>
+                                        <p class="text-sm font-semibold text-slate-800">No ownership records found</p>
+                                        <p class="mt-1 text-xs text-slate-500">{{ search || period ? 'Try adjusting your search or period filter.' : 'Assign a franchise to an owner on the Owners page.' }}</p>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="admin-pagination">
+                        <p class="text-xs font-medium text-slate-500">
+                            Showing <span class="font-semibold text-slate-700">{{ ownerships.from ?? 0 }}</span> to
+                            <span class="font-semibold text-slate-700">{{ ownerships.to ?? 0 }}</span> of
+                            <span class="font-semibold text-slate-700">{{ ownerships.total }}</span> records
+                        </p>
+                        <nav aria-label="Ownership pagination">
+                            <button type="button" :disabled="loading || !ownerships.prev_page_url" aria-label="Previous page" class="admin-page-button" @click="load(ownerships.current_page - 1)">
+                                <ChevronLeft aria-hidden="true" class="h-4 w-4" /> Prev
+                            </button>
+                            <span class="admin-page-number">Page {{ ownerships.current_page }} of {{ ownerships.last_page }}</span>
+                            <button type="button" :disabled="loading || !ownerships.next_page_url" aria-label="Next page" class="admin-page-button" @click="load(ownerships.current_page + 1)">
+                                Next <ChevronRight aria-hidden="true" class="h-4 w-4" />
+                            </button>
+                        </nav>
                     </div>
                 </div>
-                <div class="overflow-x-auto" :aria-busy="loading">
-                    <table class="w-full min-w-[850px] text-left text-sm"><thead class="bg-[#E3F2FD] text-[#0D47A1]"><tr><th scope="col" class="px-5 py-4">#</th><th scope="col" class="px-5 py-4">Franchise number</th><th scope="col" class="px-5 py-4">Owner</th><th scope="col" class="px-5 py-4">Started</th><th scope="col" class="px-5 py-4">Ended</th><th scope="col" class="px-5 py-4">Period</th><th scope="col" class="px-5 py-4">Documents</th><th scope="col" class="px-5 py-4">Actions</th></tr></thead>
-                        <tbody class="divide-y divide-[#E3F2FD]">
-                            <tr v-for="(ownership, index) in ownerships.data" :key="ownership.id" class="hover:bg-blue-50/50">
-                                <td class="px-5 py-4 text-gray-500">{{ ownerships.from + index }}</td>
-                                <td class="px-5 py-4 font-semibold">{{ ownership.franchise?.franchise_number }}</td>
-                                <td class="px-5 py-4">{{ fullName(ownership.owner) }}</td>
-                                <td class="px-5 py-4 text-gray-500">{{ date(ownership.started_at) }}</td>
-                                <td class="px-5 py-4 text-gray-500">{{ date(ownership.ended_at) || 'Present' }}</td>
-                                <td class="px-5 py-4"><span class="rounded-full px-3 py-1 text-xs font-semibold" :class="state(ownership) === 'Current' ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'">{{ state(ownership) }}</span></td>
-                                <td class="px-5 py-4">{{ ownership.attachments_count }}</td>
-                                <td class="px-5 py-4">
-                                    <div class="flex gap-2">
-                                        <button type="button" title="View attachments" :aria-label="`View attachments for ${fullName(ownership.owner)}`" class="inline-flex items-center rounded-lg bg-blue-50 p-2 text-[#0D47A1] hover:bg-blue-100" @click="openDocuments(ownership, 'view')"><Eye aria-hidden="true" class="h-4 w-4" /></button>
-                                        <button type="button" title="Add attachments" :aria-label="`Add attachments for ${fullName(ownership.owner)}`" class="inline-flex items-center rounded-lg border border-blue-100 p-2 text-[#0D47A1] hover:bg-blue-50" @click="openDocuments(ownership, 'add')"><Paperclip aria-hidden="true" class="h-4 w-4" /></button>
-                                    </div>
-                                </td>
-                            </tr>
-                            <tr v-if="!ownerships.data.length"><td colspan="8" class="px-5 py-16 text-center text-gray-500">{{ search || period ? 'No matching ownership records.' : 'No ownership records yet. Assign a franchise to an owner on the Owners page.' }}</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-                <div class="flex flex-col gap-3 border-t border-[#E3F2FD] px-5 py-4 sm:flex-row sm:items-center sm:justify-between"><p class="text-sm text-gray-500">Showing {{ ownerships.from ?? 0 }} to {{ ownerships.to ?? 0 }} of {{ ownerships.total }} records</p><nav aria-label="Ownership pagination" class="flex items-center gap-3 text-sm text-[#0D47A1]"><button type="button" :disabled="loading || !ownerships.prev_page_url" aria-label="Previous page" class="rounded-lg border p-2 disabled:opacity-40" @click="load(ownerships.current_page - 1)"><ChevronLeft class="h-4 w-4" /></button><span>Page {{ ownerships.current_page }} of {{ ownerships.last_page }}</span><button type="button" :disabled="loading || !ownerships.next_page_url" aria-label="Next page" class="rounded-lg border p-2 disabled:opacity-40" @click="load(ownerships.current_page + 1)"><ChevronRight class="h-4 w-4" /></button></nav></div>
             </div>
         </div>
+
         <Documents v-model:open="documentsOpen" :ownership-id="selectedId" :mode="documentsMode" @uploaded="uploaded" @deleted="deleted" />
         <CreatePrevious v-if="addingOwnership" :today="today" :can-create-owner="Boolean(page.props.auth?.isSuperAdmin || page.props.auth?.permissions?.includes('view owners'))" @saved="added" @close="addingOwnership = false" />
     </AuthenticatedLayout>

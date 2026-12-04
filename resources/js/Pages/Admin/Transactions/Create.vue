@@ -160,7 +160,7 @@ async function submit() {
 
 <template>
     <Teleport to="body">
-        <dialog ref="dialog" aria-labelledby="transaction-flow-title" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl backdrop:bg-black/50" @cancel.prevent="close" @close="open = false">
+        <dialog ref="dialog" aria-labelledby="transaction-flow-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto p-6" @cancel.prevent="close" @close="open = false">
             <form class="space-y-4" @submit.prevent="submit">
                 <div class="flex items-center justify-between gap-4">
                     <div>

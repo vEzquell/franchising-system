@@ -89,7 +89,7 @@ onBeforeUnmount(() => optionsRequest?.abort())
 <template>
     <Teleport to="body">
         <dialog ref="dialog" aria-labelledby="assign-liner-title"
-            class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl backdrop:bg-black/50"
+            class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto p-6"
             @cancel.prevent="close" @close="open = false">
             <form class="space-y-4" @submit.prevent="save">
                 <div class="flex items-center justify-between gap-4">

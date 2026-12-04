@@ -42,6 +42,7 @@ class SaveOwnerRequest extends FormRequest
             'suffix' => ['nullable', 'string', 'max:20'],
             'address' => ['nullable', 'string', 'max:255'],
             'contact_number' => ['nullable', 'string', 'max:20'],
+            ...($this->routeIs('franchise.details.owner.update') ? ['started_at' => ['required', 'date_format:Y-m-d', 'before_or_equal:today']] : []),
             ...($this->routeIs('owners.store') ? $this->franchiseRules() : []),
         ];
     }

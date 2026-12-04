@@ -218,13 +218,16 @@ onBeforeUnmount(() => optionsRequest?.abort())
 </script>
 <template>
     <Teleport to="body">
-        <dialog ref="dialog" aria-labelledby="owner-form-title" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-xl border border-[#90CAF9]/50 bg-white p-0 shadow-2xl backdrop:bg-black/50" :class="wizard ? 'max-w-xl' : 'max-w-md'" @cancel.prevent="close" @close="open = false">
-            <div class="flex items-center justify-between gap-4 border-b border-[#E3F2FD] p-5">
-                <div class="flex items-center gap-2"><Users class="h-6 w-6 text-[#0D47A1]" /><h2 id="owner-form-title" class="text-xl font-bold text-[#0D47A1]">{{ title }}</h2></div>
-                <button type="button" aria-label="Close owner form" :disabled="processing" class="rounded-lg p-2 text-gray-500 hover:bg-blue-50 disabled:opacity-50" @click="close"><X class="h-5 w-5" /></button>
-            </div>
+        <dialog ref="dialog" aria-labelledby="owner-form-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto p-0" :class="wizard ? 'max-w-xl' : 'max-w-md'" @cancel.prevent="close" @close="open = false">
+            <header class="admin-panel-header flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E3F2FD] text-[#0D47A1]"><Users aria-hidden="true" class="h-4 w-4" /></span>
+                    <h2 id="owner-form-title" class="text-lg font-bold tracking-tight text-[#0D47A1]">{{ title }}</h2>
+                </div>
+                <button type="button" aria-label="Close owner form" :disabled="processing" class="rounded-xl p-2 text-slate-500 hover:bg-blue-50 disabled:opacity-50" @click="close"><X aria-hidden="true" class="h-5 w-5" /></button>
+            </header>
             <ol v-if="wizard" aria-label="Owner setup steps" class="flex flex-wrap gap-2 border-b border-blue-100 bg-blue-50/60 px-5 py-3 text-xs font-semibold">
-                <li v-for="(item, index) in steps" :key="item.id" :aria-current="step === index ? 'step' : undefined" class="rounded-lg px-2.5 py-1.5" :class="step === index ? 'bg-[#0D47A1] text-white' : 'text-slate-600'">{{ index + 1 }}. {{ item.label }}</li>
+                <li v-for="(item, index) in steps" :key="item.id" :aria-current="step === index ? 'step' : undefined" class="rounded-full px-3 py-1.5" :class="step === index ? 'bg-[#0D47A1] text-white' : 'bg-white text-slate-600'">{{ index + 1 }}. {{ item.label }}</li>
             </ol>
             <form class="space-y-4 p-5" @submit.prevent="submit">
                 <p v-if="assignOnly" class="text-sm text-gray-600">Owner: <strong>{{ formatOwnerName(owner) }}</strong></p>
@@ -298,7 +301,7 @@ onBeforeUnmount(() => optionsRequest?.abort())
                     <button type="button" :disabled="processing" class="rounded-lg border border-gray-200 px-4 py-2.5 text-sm text-gray-600 disabled:opacity-50" @click="close">Cancel</button>
                     <button v-if="step > 0" type="button" :disabled="processing" class="rounded-lg border border-gray-200 px-4 py-2.5 text-sm text-gray-600 disabled:opacity-50" @click="goToStep(step - 1)">Back</button>
                     <button v-else-if="wizard && !assignOnly" type="button" :disabled="processing" class="rounded-lg border border-blue-200 px-4 py-2.5 text-sm text-[#0D47A1] disabled:opacity-50" @click="saveOwnerOnly">Save owner only</button>
-                    <button type="submit" :disabled="processing || (currentStep === 'franchise' && !franchise) || (currentStep === 'vehicle' && (loadingOptions || optionsError))" class="rounded-lg bg-[#2196F3] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0D47A1] disabled:opacity-50">{{ processing ? 'Saving...' : isLastStep ? (assignOnly ? 'Assign Franchise' : 'Save Owner') : 'Next' }}</button>
+                    <button type="submit" :disabled="processing || (currentStep === 'franchise' && !franchise) || (currentStep === 'vehicle' && (loadingOptions || optionsError))" class="admin-primary-button">{{ processing ? 'Saving...' : isLastStep ? (assignOnly ? 'Assign Franchise' : 'Save Owner') : 'Next' }}</button>
                 </div>
             </form>
         </dialog>

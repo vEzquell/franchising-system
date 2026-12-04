@@ -3,6 +3,7 @@
     import { Head } from '@inertiajs/vue3'
     import http from '@/lib/http'
     import { useRoleForm } from '@/Composables/useRoleForm'
+    import AdminPageHeading from '@/Components/AdminPageHeading.vue'
     import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
     import CreateRole from './Create.vue'
     import RolePermissions from './RolePermissions.vue'
@@ -106,32 +107,28 @@
 <template>
     <Head title="Role Management" />
     <AuthenticatedLayout>
-        <div class="min-h-full bg-[#E3F2FD]/30 p-4 md:p-6">
+        <div class="admin-page">
             <p v-if="notice || success" role="status" class="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-800">{{ notice || success }}</p>
             <p v-if="loadError" role="alert" class="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ loadError }} <button type="button" class="underline" @click="loadRoles(roles.current_page)">Retry</button></p>
             <p v-if="loading" role="status" class="mb-3 text-sm text-gray-500">Loading roles...</p>
-            <div class="overflow-hidden rounded-xl border border-[#90CAF9]/50 bg-white shadow-sm">
-                <div class="flex flex-col gap-4 border-b border-[#E3F2FD] p-5 md:flex-row md:items-center md:justify-between">
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <Shield class="h-6 w-6 text-[#0D47A1]" />
-                            <h1 class="text-xl font-bold text-[#0D47A1]">Role Management</h1>
-                        </div>
-                        <p class="mt-1 text-sm text-gray-500">Manage system roles and access controls.</p>
-                    </div>
+            <div class="admin-panel">
+                <div class="admin-panel-header flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                    <AdminPageHeading title="Role Management" :icon="Shield" :count="roles.total">
+                        Manage system roles and access controls.
+                    </AdminPageHeading>
                     <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
                         <div class="relative">
                             <Search class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2196F3]" />
-                            <input v-model="search" aria-label="Search roles" type="search" maxlength="255" placeholder="Search roles..." class="w-full rounded-lg border border-[#90CAF9] bg-white py-2.5 pl-10 pr-4 text-sm text-gray-700 outline-none focus:border-[#2196F3] focus:ring-2 focus:ring-[#90CAF9]/30 sm:w-64" />
+                            <input v-model="search" aria-label="Search roles" type="search" maxlength="255" placeholder="Search roles..." class="admin-search sm:w-64" />
                         </div>
-                        <button  type="button" class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#2196F3] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0D47A1]" @click="createOpen = true">
+                        <button  type="button" class="admin-primary-button" @click="createOpen = true">
                             <Plus class="h-4 w-4" /> Add Role
                         </button>
                     </div>
                 </div>
                 <div class="overflow-x-auto" :aria-busy="loading">
                     <table class="w-full min-w-[750px] text-left text-sm">
-                        <thead class="bg-[#E3F2FD] text-[#0D47A1]">
+                        <thead class="admin-table-head">
                             <tr>
                                 <th scope="col" class="px-5 py-4 font-semibold">#</th>
                                 <th scope="col" class="px-5 py-4 font-semibold">Role</th>
@@ -141,7 +138,7 @@
                                 <th  scope="col" class="px-5 py-4 text-center font-semibold">Actions</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-[#E3F2FD]">
+                        <tbody class="admin-table-body">
                             <tr v-for="(role, index) in roles.data" :key="role.id" class="hover:bg-blue-50/50">
                                 <td class="px-5 py-4 text-gray-500">{{ roles.from + index }}</td>
                                 <td class="px-5 py-4 font-medium text-gray-800">{{ role.name }}</td>
@@ -165,19 +162,19 @@
                         </tbody>
                     </table>
                 </div>
-                <div class="flex flex-col gap-3 border-t border-[#E3F2FD] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div class="admin-pagination">
                     <p class="text-sm text-gray-500">Showing {{ roles.from ?? 0 }} to {{ roles.to ?? 0 }} of {{ roles.total }} roles</p>
-                    <nav aria-label="Role pagination" class="flex items-center gap-3 text-sm text-[#0D47A1]">
-                        <button v-if="roles.prev_page_url" type="button" :disabled="loading" class="rounded-lg border border-[#90CAF9] p-2 hover:bg-[#E3F2FD] disabled:opacity-50" aria-label="Previous page" @click="loadRoles(roles.current_page - 1)"><ChevronLeft class="h-4 w-4" /></button>
-                        <button v-else disabled aria-label="Previous page" class="rounded-lg border border-gray-200 p-2 text-gray-300"><ChevronLeft class="h-4 w-4" /></button>
-                        <span>Page {{ roles.current_page }} of {{ roles.last_page }}</span>
-                        <button v-if="roles.next_page_url" type="button" :disabled="loading" class="rounded-lg border border-[#90CAF9] p-2 hover:bg-[#E3F2FD] disabled:opacity-50" aria-label="Next page" @click="loadRoles(roles.current_page + 1)"><ChevronRight class="h-4 w-4" /></button>
-                        <button v-else disabled aria-label="Next page" class="rounded-lg border border-gray-200 p-2 text-gray-300"><ChevronRight class="h-4 w-4" /></button>
+                    <nav aria-label="Role pagination">
+                        <button v-if="roles.prev_page_url" type="button" :disabled="loading" class="admin-page-button" aria-label="Previous page" @click="loadRoles(roles.current_page - 1)"><ChevronLeft class="h-4 w-4" /></button>
+                        <button v-else disabled aria-label="Previous page" class="admin-page-button"><ChevronLeft class="h-4 w-4" /></button>
+                        <span class="admin-page-number">Page {{ roles.current_page }} of {{ roles.last_page }}</span>
+                        <button v-if="roles.next_page_url" type="button" :disabled="loading" class="admin-page-button" aria-label="Next page" @click="loadRoles(roles.current_page + 1)"><ChevronRight class="h-4 w-4" /></button>
+                        <button v-else disabled aria-label="Next page" class="admin-page-button"><ChevronRight class="h-4 w-4" /></button>
                     </nav>
                 </div>
             </div>
         </div>
-        <dialog ref="dialog" aria-labelledby="role-dialog-title" class="m-auto w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl border border-blue-100 bg-white p-6 shadow-xl backdrop:bg-black/50" @cancel.prevent="closeDialog">
+        <dialog ref="dialog" aria-labelledby="role-dialog-title" class="admin-dialog m-auto w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto p-6" @cancel.prevent="closeDialog">
             <form @submit.prevent="submit">
                 <p v-if="form.error" role="alert" class="mb-3 text-sm text-red-600">{{ form.error }}</p>
                 <div class="mb-4 flex items-center justify-between gap-4">

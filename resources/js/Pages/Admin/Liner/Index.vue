@@ -2,6 +2,7 @@
 import { inject, onBeforeUnmount, ref, watch } from 'vue'
 import { Head } from '@inertiajs/vue3'
 import { ChevronLeft, ChevronRight, Pencil, Plus, Route, Search } from 'lucide-vue-next'
+import AdminPageHeading from '@/Components/AdminPageHeading.vue'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
 import http from '@/lib/http'
 import LinerForm from './Create.vue'
@@ -82,7 +83,7 @@ onBeforeUnmount(() => {
     <AuthenticatedLayout>
         <Head title="Liners" />
 
-        <div class="min-h-full bg-[#E3F2FD]/30 p-4 md:p-6">
+        <div class="admin-page">
             <p v-if="notice" role="status" class="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-800">
                 {{ notice }}
             </p>
@@ -92,21 +93,18 @@ onBeforeUnmount(() => {
             </p>
             <p v-if="loading" role="status" class="sr-only">Loading liners...</p>
 
-            <div class="overflow-hidden rounded-xl border border-[#90CAF9]/50 bg-white shadow-sm">
-                <div class="flex flex-col gap-4 border-b border-[#E3F2FD] p-5 md:flex-row md:items-center md:justify-between">
-                    <div class="flex items-center gap-2">
-                        <Route aria-hidden="true" class="h-6 w-6 text-[#0D47A1]" />
-                        <h1 class="text-xl font-bold text-[#0D47A1]">Liners</h1>
-                    </div>
+            <div class="admin-panel">
+                <div class="admin-panel-header flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                    <AdminPageHeading title="Liners" :icon="Route" :count="liners.total" />
 
                     <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
                         <div class="relative">
                             <Search aria-hidden="true" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2196F3]" />
                             <input v-model="search" type="search" aria-label="Search liners" maxlength="191"
                                 placeholder="Search name or route..."
-                                class="w-full rounded-lg border border-[#90CAF9] py-2.5 pl-10 pr-4 text-sm focus:ring-2 focus:ring-[#90CAF9]/50 sm:w-64" />
+                                class="admin-search sm:w-64" />
                         </div>
-                        <button type="button" class="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#2196F3] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0D47A1]" @click="openForm()">
+                        <button type="button" class="admin-primary-button" @click="openForm()">
                             <Plus aria-hidden="true" class="h-4 w-4" /> Add Liner
                         </button>
                     </div>
@@ -114,7 +112,7 @@ onBeforeUnmount(() => {
 
                 <div class="overflow-x-auto" :aria-busy="loading">
                     <table class="w-full min-w-[460px] text-left text-sm">
-                        <thead class="bg-[#E3F2FD] text-[#0D47A1]">
+                        <thead class="admin-table-head">
                             <tr>
                                 <th scope="col" class="w-16 px-5 py-4">#</th>
                                 <th scope="col" class="px-5 py-4">Liner name</th>
@@ -122,7 +120,7 @@ onBeforeUnmount(() => {
                                 <th scope="col" class="w-24 px-5 py-4 text-center">Actions</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-[#E3F2FD]">
+                        <tbody class="admin-table-body">
                             <tr v-for="(liner, index) in liners.data" :key="liner.id" class="hover:bg-blue-50/50">
                                 <td class="px-5 py-4 text-gray-500">{{ liners.from + index }}</td>
                                 <td class="max-w-xs px-5 py-4 font-semibold break-words text-gray-800">{{ liner.name }}</td>
@@ -145,16 +143,16 @@ onBeforeUnmount(() => {
                     </table>
                 </div>
 
-                <div class="flex flex-col gap-3 border-t border-[#E3F2FD] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div class="admin-pagination">
                     <p class="text-sm text-gray-500">Showing {{ liners.from ?? 0 }} to {{ liners.to ?? 0 }} of {{ liners.total }} liners</p>
-                    <nav aria-label="Liner pagination" class="flex items-center gap-3 text-sm text-[#0D47A1]">
+                    <nav aria-label="Liner pagination">
                         <button type="button" :disabled="loading || !liners.prev_page_url" aria-label="Previous page"
-                            class="rounded-lg border border-[#90CAF9] p-2 disabled:opacity-40" @click="loadLiners(liners.current_page - 1)">
+                            class="admin-page-button" @click="loadLiners(liners.current_page - 1)">
                             <ChevronLeft aria-hidden="true" class="h-4 w-4" />
                         </button>
-                        <span>Page {{ liners.current_page }} of {{ liners.last_page }}</span>
+                        <span class="admin-page-number">Page {{ liners.current_page }} of {{ liners.last_page }}</span>
                         <button type="button" :disabled="loading || !liners.next_page_url" aria-label="Next page"
-                            class="rounded-lg border border-[#90CAF9] p-2 disabled:opacity-40" @click="loadLiners(liners.current_page + 1)">
+                            class="admin-page-button" @click="loadLiners(liners.current_page + 1)">
                             <ChevronRight aria-hidden="true" class="h-4 w-4" />
                         </button>
                     </nav>

@@ -40,17 +40,35 @@ class VehicleService
             return Vehicle::findOrFail($data['id']);
         }
 
+        return $this->saveVehicle(new Vehicle, Arr::only($data, ['make_type', 'plate_number', 'motor_number', 'chassis_number']), 'vehicle.plate_number');
+    }
+
+    public function updateCurrent(Franchise $franchise, string $vehicleId, array $data): Vehicle
+    {
+        return DB::transaction(function () use ($franchise, $vehicleId, $data): Vehicle {
+            $franchise = Franchise::query()->lockForUpdate()->findOrFail($franchise->id);
+            $assignment = $franchise->vehicleAssignments()->current()->where('vehicle_id', $vehicleId)->firstOrFail();
+            $vehicle = $assignment->vehicle()->lockForUpdate()->firstOrFail();
+
+            return $this->saveVehicle($vehicle, $data, 'plate_number');
+        });
+    }
+
+    private function saveVehicle(Vehicle $vehicle, array $data, string $errorField): Vehicle
+    {
         try {
-            return Vehicle::create(Arr::only($data, ['make_type', 'plate_number', 'motor_number', 'chassis_number']));
+            $vehicle->fill($data)->save();
         } catch (UniqueConstraintViolationException $exception) {
             if (! str_contains($exception->getPrevious()->getMessage(), 'vehicles_details_unique')) {
                 throw $exception;
             }
 
             throw ValidationException::withMessages([
-                'vehicle.plate_number' => 'A vehicle with these same details already exists.',
+                $errorField => 'A vehicle with these same details already exists.',
             ]);
         }
+
+        return $vehicle;
     }
 
     public function assign(Franchise $franchise, array $data): FranchiseVehicleAssignment

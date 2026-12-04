@@ -72,7 +72,7 @@
 </script>
 <template>
     <Teleport to="body">
-        <dialog ref="dialog" aria-labelledby="assign-vehicle-title" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl backdrop:bg-black/50" @cancel.prevent="close" @close="open = false">
+        <dialog ref="dialog" aria-labelledby="assign-vehicle-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto p-6" @cancel.prevent="close" @close="open = false">
             <form class="space-y-4" @submit.prevent="submit">
                 <div class="flex items-center justify-between"><h2 id="assign-vehicle-title" class="text-lg font-bold text-[#0D47A1]">Assign Vehicle</h2><button type="button" :disabled="saving" aria-label="Close vehicle assignment" class="rounded-lg p-2 hover:bg-blue-50" @click="close"><X class="h-5 w-5" /></button></div>
                 <p class="text-sm">Franchise: <strong>{{ franchise?.franchise_number }}</strong></p>

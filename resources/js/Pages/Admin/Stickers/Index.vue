@@ -2,6 +2,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 import { ChevronLeft, ChevronRight, RefreshCw, Search, Tags, X } from 'lucide-vue-next'
 import { inject, reactive, ref, watch } from 'vue'
+import AdminPageHeading from '@/Components/AdminPageHeading.vue'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
 
 const props = defineProps({
@@ -52,27 +53,23 @@ function submitReplacement() {
     <AuthenticatedLayout>
         <Head title="Sticker Management" />
 
-        <div class="min-h-full bg-[#E3F2FD]/30 p-4 md:p-6">
+        <div class="admin-page">
             <p v-if="page.flash.success" role="status" class="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-800">
                 {{ page.flash.success }}
             </p>
 
-            <section class="overflow-hidden rounded-xl border border-[#90CAF9]/50 bg-white shadow-sm">
-                <header class="flex flex-col gap-4 border-b border-[#E3F2FD] p-5 xl:flex-row xl:items-center xl:justify-between">
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <Tags aria-hidden="true" class="h-6 w-6 text-[#0D47A1]" />
-                            <h1 class="text-xl font-bold text-[#0D47A1]">Sticker Management</h1>
-                        </div>
-                        <p class="mt-1 text-sm text-gray-500">Approving a Sticker transaction records its release.</p>
-                    </div>
+            <section class="admin-panel">
+                <header class="admin-panel-header flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                    <AdminPageHeading title="Sticker Management" :icon="Tags" :count="franchises.total">
+                        Approving a Sticker transaction records its release.
+                    </AdminPageHeading>
 
                     <form class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center" @submit.prevent="applyFilters">
                         <div class="relative">
                             <Search aria-hidden="true" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2196F3]" />
                             <input v-model="filters.search" type="search" aria-label="Search by franchise number" maxlength="50"
                                 placeholder="Search franchise number..."
-                                class="w-full rounded-lg border border-[#90CAF9] py-2.5 pl-10 pr-4 text-sm text-gray-700 outline-none focus:ring-2 focus:ring-[#90CAF9]/50 sm:w-56" />
+                                class="admin-search sm:w-56" />
                         </div>
                         <select v-model="filters.status" aria-label="Filter by release status"
                             class="rounded-lg border border-[#90CAF9] bg-white px-3 py-2.5 text-sm">
@@ -85,7 +82,7 @@ function submitReplacement() {
                             Year
                             <input v-model="filters.year" type="number" min="1900" :max="currentYear" required class="min-w-0 flex-1 outline-none sm:w-18" />
                         </label>
-                        <button type="submit" class="shrink-0 rounded-lg bg-[#2196F3] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0D47A1]">
+                        <button type="submit" class="admin-primary-button">
                             Apply filters
                         </button>
                     </form>
@@ -93,7 +90,7 @@ function submitReplacement() {
 
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[650px] text-left text-sm">
-                        <thead class="bg-[#E3F2FD] text-[#0D47A1]">
+                        <thead class="admin-table-head">
                             <tr>
                                 <th scope="col" class="px-5 py-4 font-semibold">Franchise number</th>
                                 <th scope="col" class="px-5 py-4 font-semibold">Sticker number</th>
@@ -101,7 +98,7 @@ function submitReplacement() {
                                 <th v-if="canProcessStickers" scope="col" class="px-5 py-4 text-center font-semibold">Actions</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-[#E3F2FD]">
+                        <tbody class="admin-table-body">
                             <tr v-for="franchise in franchises.data" :key="franchise.id" class="align-top hover:bg-blue-50/50">
                                 <th scope="row" class="px-5 py-4 font-semibold text-gray-800">{{ franchise.franchise_number }}</th>
                                 <td class="px-5 py-4 text-gray-700">{{ franchise.sticker_number || '—' }}</td>
@@ -131,20 +128,20 @@ function submitReplacement() {
                     </table>
                 </div>
 
-                <footer class="flex flex-col gap-3 border-t border-[#E3F2FD] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <footer class="admin-pagination">
                     <p class="text-sm text-gray-500">Showing {{ franchises.from ?? 0 }} to {{ franchises.to ?? 0 }} of {{ franchises.total }} franchises</p>
-                    <nav class="flex items-center gap-3 text-sm text-[#0D47A1]" aria-label="Sticker pagination">
-                        <Link v-if="franchises.prev_page_url" :href="franchises.prev_page_url" class="rounded-lg border border-[#90CAF9] p-2 hover:bg-[#E3F2FD]" aria-label="Previous page">
+                    <nav aria-label="Sticker pagination">
+                        <Link v-if="franchises.prev_page_url" :href="franchises.prev_page_url" class="admin-page-button" aria-label="Previous page">
                             <ChevronLeft aria-hidden="true" class="h-4 w-4" />
                         </Link>
-                        <button v-else type="button" disabled class="rounded-lg border border-[#90CAF9] p-2 opacity-40" aria-label="Previous page">
+                        <button v-else type="button" disabled class="admin-page-button" aria-label="Previous page">
                             <ChevronLeft aria-hidden="true" class="h-4 w-4" />
                         </button>
-                        <span v-if="franchises.current_page <= franchises.last_page">Page {{ franchises.current_page }} of {{ franchises.last_page }}</span>
-                        <Link v-if="franchises.next_page_url" :href="franchises.next_page_url" class="rounded-lg border border-[#90CAF9] p-2 hover:bg-[#E3F2FD]" aria-label="Next page">
+                        <span v-if="franchises.current_page <= franchises.last_page" class="admin-page-number">Page {{ franchises.current_page }} of {{ franchises.last_page }}</span>
+                        <Link v-if="franchises.next_page_url" :href="franchises.next_page_url" class="admin-page-button" aria-label="Next page">
                             <ChevronRight aria-hidden="true" class="h-4 w-4" />
                         </Link>
-                        <button v-else type="button" disabled class="rounded-lg border border-[#90CAF9] p-2 opacity-40" aria-label="Next page">
+                        <button v-else type="button" disabled class="admin-page-button" aria-label="Next page">
                             <ChevronRight aria-hidden="true" class="h-4 w-4" />
                         </button>
                     </nav>
@@ -153,7 +150,7 @@ function submitReplacement() {
         </div>
 
         <dialog ref="dialog" aria-labelledby="sticker-action-title"
-            class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl border border-[#90CAF9]/50 bg-white p-0 shadow-2xl backdrop:bg-black/50"
+            class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto p-0"
             @cancel="form.processing && $event.preventDefault()">
             <form v-if="selectedFranchise" class="space-y-4 p-5" @submit.prevent="submitReplacement">
                 <div class="flex items-start justify-between gap-4 border-b border-[#E3F2FD] pb-4">

@@ -2,6 +2,7 @@
 import { computed, inject, reactive, ref } from 'vue'
 import { Head } from '@inertiajs/vue3'
 import { ClipboardList, Pencil, Plus, Trash2, X } from 'lucide-vue-next'
+import AdminPageHeading from '@/Components/AdminPageHeading.vue'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
 import http from '@/lib/http'
 
@@ -75,36 +76,32 @@ async function save() {
     <AuthenticatedLayout>
         <Head title="Transaction Requirements" />
 
-        <div class="min-h-full p-4 md:p-6">
+        <div class="admin-page">
             <p v-if="notice" role="status" class="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-800">{{ notice }}</p>
 
-            <section aria-labelledby="requirements-title" class="overflow-hidden rounded-xl border border-blue-200 bg-white shadow-sm">
-                <div class="flex flex-wrap items-center justify-between gap-4 p-5">
-                    <div class="flex items-start gap-3">
-                        <ClipboardList aria-hidden="true" class="mt-0.5 h-6 w-6 shrink-0 text-[#0D47A1]" />
-                        <div>
-                            <h1 id="requirements-title" class="text-xl font-bold text-[#0D47A1]">Transaction Requirements</h1>
-                            <p class="mt-1 text-sm text-slate-600">Manage the document list staff see when filing each transaction type.</p>
-                        </div>
-                    </div>
-                    <button type="button" class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0D47A1] px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900" @click="openForm()">
+            <section aria-labelledby="requirements-title" class="admin-panel">
+                <div class="admin-panel-header flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                    <AdminPageHeading title="Transaction Requirements" :icon="ClipboardList" title-id="requirements-title">
+                        Manage the document list staff see when filing each transaction type.
+                    </AdminPageHeading>
+                    <button type="button" class="admin-primary-button" @click="openForm()">
                         <Plus aria-hidden="true" class="h-4 w-4" /> Add requirement
                     </button>
                 </div>
 
-                <div role="group" aria-label="Transaction types" class="flex flex-wrap gap-2 border-y border-blue-100 bg-blue-50/60 px-5 py-3">
+                <div role="group" aria-label="Transaction types" class="flex flex-wrap gap-1.5 border-b border-[#E3F2FD] px-5 py-3 sm:px-6">
                     <button v-for="(label, value) in transactionTypes" :key="value" type="button" :aria-pressed="selectedType === value"
-                        class="rounded-lg px-3.5 py-2 text-sm font-semibold"
-                        :class="selectedType === value ? 'bg-[#0D47A1] text-white' : 'text-[#0D47A1] hover:bg-blue-100'"
+                        class="rounded-full px-3 py-1 text-xs font-semibold transition-colors"
+                        :class="selectedType === value ? 'bg-[#0D47A1] text-white shadow-2xs' : 'bg-[#E3F2FD]/60 text-[#0D47A1]/80 hover:bg-[#E3F2FD] hover:text-[#0D47A1]'"
                         @click="selectedType = value">{{ label }}</button>
                 </div>
 
                 <div v-if="visibleRequirements.length" class="overflow-x-auto">
                     <table class="w-full min-w-[440px] text-left text-sm">
-                        <thead class="border-b border-blue-100 bg-[#E3F2FD] text-[#0D47A1]">
+                        <thead class="admin-table-head">
                             <tr><th scope="col" class="w-2/5 px-5 py-3">Requirement</th><th scope="col" class="px-5 py-3">Instructions</th><th scope="col" class="px-5 py-3 text-right">Actions</th></tr>
                         </thead>
-                        <tbody class="divide-y divide-blue-100">
+                        <tbody class="admin-table-body">
                             <tr v-for="requirement in visibleRequirements" :key="requirement.id" class="hover:bg-blue-50/50">
                                 <th scope="row" class="px-5 py-3 font-semibold break-words text-slate-800">{{ requirement.name }}</th>
                                 <td class="whitespace-pre-line px-5 py-3 break-words text-slate-600">{{ requirement.description || '—' }}</td>
@@ -129,7 +126,7 @@ async function save() {
             </section>
         </div>
 
-        <dialog ref="dialog" aria-labelledby="requirement-form-title" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl border border-blue-200 bg-white shadow-xl backdrop:bg-black/50" @cancel.prevent="closeForm">
+        <dialog ref="dialog" aria-labelledby="requirement-form-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto" @cancel.prevent="closeForm">
             <form class="space-y-4 p-5" @submit.prevent="save">
                 <div class="flex items-center justify-between gap-3">
                     <h2 id="requirement-form-title" class="text-lg font-bold text-[#0D47A1]">{{ deleting ? 'Delete requirement' : editingId ? 'Edit requirement' : 'Add requirement' }}</h2>

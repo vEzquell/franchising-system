@@ -35,6 +35,7 @@ class StorePreviousOwnershipRequest extends FormRequest
             'owner.middle_name' => ['nullable', 'string', 'max:50'],
             'owner.last_name' => ['required_with:owner', 'string', 'max:50'],
             'owner.suffix' => ['nullable', 'string', 'max:20'],
+            'confirm_distinct_owner' => ['sometimes', 'boolean', 'prohibits:franchise_owner_id'],
             'started_at' => ['bail', 'required', 'date_format:Y-m-d'],
             'ended_at' => ['bail', 'required', 'date_format:Y-m-d', 'after:started_at', 'before_or_equal:'.today()->toDateString()],
             ...$this->ownershipAttachmentRules(required: false),

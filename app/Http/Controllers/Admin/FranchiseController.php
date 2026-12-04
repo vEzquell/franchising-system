@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SaveFranchiseRequest;
+use App\Models\Attachment;
 use App\Models\Franchise;
+use App\Models\FranchiseOwnership;
 use App\Models\Liner;
 use App\Services\Admin\FranchiseServices;
 use App\Services\RecordReference;
@@ -39,6 +41,52 @@ class FranchiseController extends Controller
         return $request->wantsJson()
             ? response()->json($data)
             : Inertia::render('Admin/Franchise/Index', $data);
+    }
+
+    public function details(Request $request, Franchise $franchise, RecordReference $references): JsonResponse
+    {
+        $showDocuments = $request->user()->can('view ownerships');
+        $canEditOwner = $request->user()->can('view owners');
+        $ownerships = $this->franchiseServices->currentOwnerships(
+            $franchise,
+            $canEditOwner,
+            $showDocuments,
+            $showDocuments && $request->user()->can('view transactions'),
+        );
+        $defaultAttachment = $showDocuments ? $this->franchiseServices->defaultAttachment($ownerships) : null;
+        $franchise->load('liner:id,name,route');
+        $vehicles = $franchise->vehicleAssignments()->current()
+            ->with('vehicle:id,make_type,plate_number,motor_number,chassis_number')
+            ->orderByDesc('started_at')->orderByDesc('id')->get(['id', 'vehicle_id']);
+
+        return response()->json([
+            'franchise' => $franchise->only(['franchise_number', 'status', 'date_issued', 'expiration_date', 'liner']),
+            'owner_count' => $this->franchiseServices->ownerCount($franchise),
+            'current_ownerships' => $ownerships->map(function (FranchiseOwnership $ownership) use ($references, $showDocuments): array {
+                $data = $ownership->only(['id', 'started_at', 'ended_at', 'owner']);
+                if ($showDocuments) {
+                    $data['attachments'] = $ownership->attachments->map(fn (Attachment $attachment) => [
+                        ...$attachment->only(['document_name', 'original_name', 'mime_type']),
+                        'id' => $references->encrypt($attachment->getTable(), $attachment->id),
+                    ]);
+                }
+
+                return $data;
+            }),
+            'vehicles' => $vehicles->pluck('vehicle')->filter()->values(),
+            'can_view_ownerships' => $showDocuments,
+            'can_edit_owner' => $canEditOwner,
+            'default_attachment_id' => $defaultAttachment ? $references->encrypt($defaultAttachment->getTable(), $defaultAttachment->id) : null,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function previousOwnerships(Request $request, Franchise $franchise): JsonResponse
+    {
+        $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
+        $ownerships = $this->franchiseServices->previousOwnerships($franchise)
+            ->through(fn (FranchiseOwnership $ownership) => $ownership->only(['id', 'started_at', 'ended_at', 'reference_only', 'owner']));
+
+        return response()->json(['ownerships' => $ownerships])->header('Cache-Control', 'private, no-store');
     }
 
     public function transactions(Request $request, Franchise $franchise, RecordReference $references): JsonResponse

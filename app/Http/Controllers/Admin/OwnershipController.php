@@ -51,7 +51,7 @@ class OwnershipController extends Controller
                 'attachments' => $ownership->attachments->map($references->serialize(...)),
             ],
             'can_delete_transaction_attachments' => $request->user()->can(['view transactions', 'process transactions']),
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function franchises(Request $request, RecordReference $references): JsonResponse
@@ -75,7 +75,14 @@ class OwnershipController extends Controller
         }
 
         return response()->json(['owners' => $owners->orderBy('last_name')->orderBy('first_name')->orderBy('id')
-            ->limit(20)->get(['id', 'first_name', 'middle_name', 'last_name', 'suffix'])->map($references->serialize(...))]);
+            ->select(['id', 'first_name', 'middle_name', 'last_name', 'suffix'])
+            ->addSelect(['latest_franchise_number' => FranchiseOwnership::query()
+                ->join('franchises', 'franchises.id', '=', 'franchise_ownerships.franchise_id')
+                ->whereColumn('franchise_ownerships.franchise_owner_id', 'franchise_owners.id')
+                ->whereDate('franchise_ownerships.started_at', '<=', today())
+                ->orderByDesc('franchise_ownerships.started_at')->orderByDesc('franchise_ownerships.id')
+                ->limit(1)->select('franchises.franchise_number')])
+            ->limit(20)->get()->map($references->serialize(...))]);
     }
 
     public function store(StorePreviousOwnershipRequest $request): JsonResponse
@@ -98,7 +105,10 @@ class OwnershipController extends Controller
         abort_if($attachment->franchise_transaction_id !== null && ! $request->user()->can('view transactions'), 403);
         abort_unless(Storage::disk($attachment->disk)->exists($attachment->path), 404);
 
-        return Storage::disk($attachment->disk)->download($attachment->path, $attachment->original_name);
+        return Storage::disk($attachment->disk)->download($attachment->path, $attachment->original_name, [
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function destroyAttachment(Request $request, FranchiseOwnership $ownership, Attachment $attachment): HttpResponse

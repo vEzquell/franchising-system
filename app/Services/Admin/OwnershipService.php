@@ -8,6 +8,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class OwnershipService
 {
@@ -56,12 +57,23 @@ class OwnershipService
         try {
             DB::transaction(function () use ($data, &$paths): void {
                 $franchise = Franchise::query()->lockForUpdate()->findOrFail($data['franchise_id']);
+                $ownerId = $data['franchise_owner_id'] ?? null;
+                if ($ownerId === null) {
+                    if (! ($data['confirm_distinct_owner'] ?? false) && $this->owners->hasMatchingName($data['owner'])) {
+                        throw ValidationException::withMessages([
+                            'confirm_distinct_owner' => 'An owner with this name already exists. Select the existing owner or confirm this is a different person.',
+                        ]);
+                    }
+
+                    $ownerId = $this->owners->create($data['owner'])->id;
+                }
+
                 $overlaps = $franchise->ownerships()->onTimeline()->where('started_at', '<', $data['ended_at'])
                     ->where(fn (Builder $period) => $period->whereNull('ended_at')->orWhere('ended_at', '>', $data['started_at']))
                     ->exists();
 
                 $ownership = $franchise->ownerships()->create([
-                    'franchise_owner_id' => $data['franchise_owner_id'] ?? $this->owners->create($data['owner'])->id,
+                    'franchise_owner_id' => $ownerId,
                     'started_at' => $data['started_at'],
                     'ended_at' => $data['ended_at'],
                     'reference_only' => $overlaps,

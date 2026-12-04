@@ -85,4 +85,11 @@ class OwnerController extends Controller
 
         return response()->json(['message' => 'Owner updated.']);
     }
+
+    public function updateCurrent(SaveOwnerRequest $request, Franchise $franchise, string $ownership): JsonResponse
+    {
+        $updated = $this->ownerService->updateCurrent($franchise, $ownership, $request->validated());
+
+        return response()->json(['record' => $updated->only(['owner', 'started_at'])])->header('Cache-Control', 'private, no-store');
+    }
 }

@@ -58,7 +58,7 @@ onBeforeUnmount(() => request?.abort())
 </script>
 <template>
     <Teleport to="body">
-        <dialog ref="dialog" aria-labelledby="transaction-details-title" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl backdrop:bg-black/50" @cancel.prevent="!saving && (open = false)" @close="open = false">
+        <dialog ref="dialog" aria-labelledby="transaction-details-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto p-6" @cancel.prevent="!saving && (open = false)" @close="open = false">
             <div class="mb-4 flex items-center justify-between"><h2 id="transaction-details-title" class="text-lg font-bold text-[#0D47A1]">Transaction details</h2><button type="button" :disabled="saving" aria-label="Close transaction details" class="rounded-lg p-2 hover:bg-blue-50" @click="open = false"><X class="h-5 w-5" /></button></div>
             <p v-if="loading" role="status">Loading...</p><p v-if="errorMessage" role="alert" class="text-sm text-red-600">{{ errorMessage }} <button type="button" class="underline" @click="load">Retry</button></p>
             <div v-if="transaction" class="space-y-4 text-sm">

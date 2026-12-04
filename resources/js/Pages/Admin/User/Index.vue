@@ -1,6 +1,7 @@
 
 <script setup>
 import { ref, computed, inject, onBeforeUnmount, onMounted, watch } from 'vue'
+import AdminPageHeading from '@/Components/AdminPageHeading.vue'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
 import { Head } from '@inertiajs/vue3'
 import http from '@/lib/http'
@@ -122,30 +123,20 @@ const roleClass = (user) => {
     <!-- Main Container -->
     <Head title="User Management" />
     <AuthenticatedLayout>
-        <div class="min-h-full bg-[#E3F2FD]/30 p-4 md:p-6">
+        <div class="admin-page">
             <p v-if="notice" role="status" class="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-800">{{ notice }}</p>
             <p v-if="loadError" role="alert" class="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ loadError }} <button type="button" class="underline" @click="loadUsers(users.current_page)">Retry</button></p>
             <p v-if="loading" role="status" class="mb-3 text-sm text-gray-500">Loading users...</p>
 
-            <div class="overflow-hidden rounded-xl border border-[#90CAF9]/50 bg-white shadow-sm">
+            <div class="admin-panel">
 
                 <!-- Header -->
-                <div class="flex flex-col gap-4 border-b border-[#E3F2FD] p-5 md:flex-row md:items-center md:justify-between">
+                <div class="admin-panel-header flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
 
                     <!-- Left: Title -->
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <Users class="h-6 w-6 text-[#0D47A1]" />
-
-                            <h1 class="text-xl font-bold text-[#0D47A1]">
-                                User Management
-                            </h1>
-                        </div>
-
-                        <p class="mt-1 text-sm text-gray-500">
-                            Manage system users, roles and account access.
-                        </p>
-                    </div>
+                    <AdminPageHeading title="User Management" :icon="Users" :count="users.total">
+                        Manage system users, roles and account access.
+                    </AdminPageHeading>
 
                     <!-- Right: Search and Add -->
                     <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -162,7 +153,7 @@ const roleClass = (user) => {
                                 maxlength="255"
                                 type="text"
                                 placeholder="Search users..."
-                                class="w-full rounded-lg border border-[#90CAF9] bg-white py-2.5 pl-10 pr-4 text-sm text-gray-700 outline-none transition focus:border-[#2196F3] focus:ring-2 focus:ring-[#90CAF9]/30 sm:w-64"
+                                class="admin-search sm:w-64"
                             />
                         </div>
 
@@ -171,7 +162,7 @@ const roleClass = (user) => {
                             
                             type="button"
                             @click="createOpen = true"
-                            class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#2196F3] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0D47A1]"
+                            class="admin-primary-button"
                         >
                             <Plus class="h-4 w-4" />
                             Add User
@@ -184,7 +175,7 @@ const roleClass = (user) => {
                     <table class="w-full min-w-[750px] text-left text-sm">
 
                         <!-- Table Header -->
-                        <thead class="bg-[#E3F2FD] text-[#0D47A1]">
+                        <thead class="admin-table-head">
                             <tr>
                                 <th class="px-5 py-4 font-semibold">
                                     #
@@ -217,7 +208,7 @@ const roleClass = (user) => {
                         </thead>
 
                         <!-- Table Body -->
-                        <tbody class="divide-y divide-gray-100">
+                        <tbody class="admin-table-body">
 
                             <tr
                                 v-for="(user, index) in filteredUsers"
@@ -325,7 +316,7 @@ const roleClass = (user) => {
                 </div>
 
                 <!-- Footer / Pagination -->
-                <div class="flex flex-col gap-3 border-t border-[#E3F2FD] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div class="admin-pagination">
 
                     <!-- Results Info -->
                     <p class="text-sm text-gray-500">
@@ -345,55 +336,32 @@ const roleClass = (user) => {
                     </p>
 
                     <!-- Pagination Buttons -->
-                    <div class="flex items-center gap-2">
+                    <nav aria-label="User pagination">
 
                         <!-- Previous -->
                         <button
-                            v-if="users.current_page > 1"
                             type="button"
-                            :disabled="loading"
+                            :disabled="loading || users.current_page <= 1"
                             aria-label="Previous page"
                             @click="loadUsers(users.current_page - 1)"
-                            class="rounded-lg border border-[#90CAF9] p-2 text-[#0D47A1] transition hover:bg-[#E3F2FD]"
+                            class="admin-page-button"
                         >
-                            <ChevronLeft class="h-4 w-4" />
+                            <ChevronLeft aria-hidden="true" class="h-4 w-4" /> Prev
                         </button>
 
-                        <span
-                            v-else
-                            class="rounded-lg border border-gray-200 p-2 text-gray-300"
-                        >
-                            <ChevronLeft class="h-4 w-4" />
-                        </span>
-
-                        <!-- Current Page -->
-                        <span class="rounded-lg bg-[#2196F3] px-3.5 py-2 text-sm font-semibold text-white">
-                            {{ users.current_page }}
-                        </span>
-
-                        <span class="text-sm text-gray-400">
-                            of {{ users.last_page }}
-                        </span>
+                        <span class="admin-page-number">Page {{ users.current_page }} of {{ users.last_page }}</span>
 
                         <!-- Next -->
                         <button
-                            v-if="users.current_page < users.last_page"
                             type="button"
-                            :disabled="loading"
+                            :disabled="loading || users.current_page >= users.last_page"
                             aria-label="Next page"
                             @click="loadUsers(users.current_page + 1)"
-                            class="rounded-lg border border-[#90CAF9] p-2 text-[#0D47A1] transition hover:bg-[#E3F2FD]"
+                            class="admin-page-button"
                         >
-                            <ChevronRight class="h-4 w-4" />
+                            Next <ChevronRight aria-hidden="true" class="h-4 w-4" />
                         </button>
-
-                        <span
-                            v-else
-                            class="rounded-lg border border-gray-200 p-2 text-gray-300"
-                        >
-                            <ChevronRight class="h-4 w-4" />
-                        </span>
-                    </div>
+                    </nav>
                 </div>
             </div>
         </div>

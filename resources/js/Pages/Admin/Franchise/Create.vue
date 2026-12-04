@@ -60,7 +60,7 @@ async function submit() {
 
 <template>
     <Teleport to="body">
-        <dialog ref="dialog" aria-labelledby="create-franchise-title" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl border border-[#90CAF9]/50 bg-white p-0 shadow-2xl backdrop:bg-black/50" @cancel.prevent="close" @close="open = false" @click="closeOnBackdrop">
+        <dialog ref="dialog" aria-labelledby="create-franchise-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto p-0" @cancel.prevent="close" @close="open = false" @click="closeOnBackdrop">
             <div class="flex items-center justify-between gap-4 border-b border-[#E3F2FD] p-5">
                 <div class="flex items-center gap-2">
                     <FileText class="h-6 w-6 text-[#0D47A1]" />

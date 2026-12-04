@@ -24,7 +24,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Route::bind('transaction', fn (string $reference) => $this->resolveRecord(new FranchiseTransaction, $reference));
         Route::bind('attachment', fn (string $reference) => $this->resolveRecord(new Attachment, $reference));
-        Route::bind('franchise', fn (string $reference, MatchedRoute $route) => $route->named('transactions.options', 'franchise.transactions', 'franchise.transactions.*')
+        Route::bind('franchise', fn (string $reference, MatchedRoute $route) => $route->named('transactions.options', 'franchise.transactions', 'franchise.transactions.*', 'franchise.details', 'franchise.details.*')
             ? $this->resolveRecord(new Franchise, $reference)
             : $reference);
 

@@ -34,10 +34,12 @@ test('ownership list is searchable paginated and includes historical records', f
 test('ownership owner suggestions match names and omit addresses for owner managers', function () {
     $this->staff->givePermissionTo(Permission::create(['name' => 'view owners', 'guard_name' => 'web']));
     $owner = FranchiseOwner::create(['first_name' => 'Ben', 'last_name' => 'Reyes', 'address' => 'Private street']);
+    $owner->ownerships()->create(['franchise_id' => $this->franchise->id, 'started_at' => today()->subYears(2), 'ended_at' => today()->subYear()]);
 
     $this->actingAs($this->staff)->getJson(route('ownerships.owners', ['search' => 'Ben Reyes']))
         ->assertOk()->assertJsonCount(1, 'owners')
         ->assertJsonPath('owners.0.id', referenceMatches($owner))
+        ->assertJsonPath('owners.0.latest_franchise_number', 'F-HISTORY')
         ->assertJsonMissingPath('owners.0.address');
     $this->getJson(route('ownerships.owners', ['search' => 'Private street']))
         ->assertOk()->assertJsonCount(0, 'owners');
@@ -64,6 +66,7 @@ test('adding an overlapping previous owner and certificate preserves the current
     ], ['Accept' => 'application/json'])->assertCreated();
 
     $previous = $previousOwner->ownerships()->sole();
+    $this->assertDatabaseCount('franchise_owners', 2);
     $attachment = $previous->attachments()->sole();
     Storage::disk('local')->assertExists($attachment->path);
     $this->getJson(route('ownerships.index', ['period' => 'previous']))->assertOk()
@@ -121,6 +124,29 @@ test('registering a new previous owner requires owner management permission', fu
 
     $previousOwner = FranchiseOwner::where('last_name', 'Reyes')->sole();
     expect($previousOwner->ownerships()->sole()->franchise_id)->toBe($this->franchise->id);
+});
+
+test('matching owner names require confirmation only when creating a new owner profile', function () {
+    $this->owner->update(['middle_name' => 'M.']);
+    $this->staff->givePermissionTo(Permission::create(['name' => 'view owners', 'guard_name' => 'web']));
+    $period = [
+        'franchise_id' => recordReference($this->franchise),
+        'started_at' => today()->subYears(3)->toDateString(),
+        'ended_at' => today()->subYears(2)->toDateString(),
+    ];
+    $name = ['first_name' => 'ANA', 'middle_name' => 'M', 'last_name' => 'CRUZ'];
+
+    $this->actingAs($this->staff)->postJson(route('ownerships.store'), [...$period, 'owner' => $name])
+        ->assertUnprocessable()->assertJsonValidationErrors('confirm_distinct_owner');
+    $this->assertDatabaseCount('franchise_owners', 1);
+    $this->assertDatabaseCount('franchise_ownerships', 1);
+
+    $this->postJson(route('ownerships.store'), [...$period, 'franchise_owner_id' => recordReference($this->owner)])->assertCreated();
+    $this->assertDatabaseCount('franchise_owners', 1);
+    expect($this->owner->ownerships()->count())->toBe(2);
+
+    $this->postJson(route('ownerships.store'), [...$period, 'owner' => $name, 'confirm_distinct_owner' => true])->assertCreated();
+    $this->assertDatabaseCount('franchise_owners', 2);
 });
 
 test('a failed certificate save rolls back the historical record and new owner', function () {

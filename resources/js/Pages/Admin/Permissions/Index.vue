@@ -3,6 +3,7 @@
     import { Head } from '@inertiajs/vue3'
     import http from '@/lib/http'
     import { usePermissionForm } from '@/Composables/usePermissionForm'
+    import AdminPageHeading from '@/Components/AdminPageHeading.vue'
     import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
     import CreatePermission from './Create.vue'
     import PermissionUsers from './PermissionUsers.vue'
@@ -116,32 +117,28 @@
 <template>
     <Head title="Permission Management" />
     <AuthenticatedLayout>
-        <div class="min-h-full bg-[#E3F2FD]/30 p-4 md:p-6">
+        <div class="admin-page">
             <p v-if="notice || success" role="status" class="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-800">{{ notice || success }}</p>
             <p v-if="loadError" role="alert" class="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ loadError }} <button type="button" class="underline" @click="loadPermissions(permissions.current_page)">Retry</button></p>
             <p v-if="loading" role="status" class="mb-3 text-sm text-gray-500">Loading permissions...</p>
-            <div class="overflow-hidden rounded-xl border border-[#90CAF9]/50 bg-white shadow-sm">
-                <div class="flex flex-col gap-4 border-b border-[#E3F2FD] p-5 md:flex-row md:items-center md:justify-between">
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <ShieldCheck class="h-6 w-6 text-[#0D47A1]" />
-                            <h1 class="text-xl font-bold text-[#0D47A1]">Permission Management</h1>
-                        </div>
-                        <p class="mt-1 text-sm text-gray-500">Manage system permissions and access controls.</p>
-                    </div>
+            <div class="admin-panel">
+                <div class="admin-panel-header flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                    <AdminPageHeading title="Permission Management" :icon="ShieldCheck" :count="permissions.total">
+                        Manage system permissions and access controls.
+                    </AdminPageHeading>
                     <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
                         <div class="relative">
                             <Search class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2196F3]" />
-                            <input v-model="search" aria-label="Search permissions" type="search" maxlength="255" placeholder="Search permissions..." class="w-full rounded-lg border border-[#90CAF9] bg-white py-2.5 pl-10 pr-4 text-sm text-gray-700 outline-none focus:border-[#2196F3] focus:ring-2 focus:ring-[#90CAF9]/30 sm:w-64" />
+                            <input v-model="search" aria-label="Search permissions" type="search" maxlength="255" placeholder="Search permissions..." class="admin-search sm:w-64" />
                         </div>
-                        <button  type="button" class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#2196F3] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0D47A1]" @click="createOpen = true">
+                        <button  type="button" class="admin-primary-button" @click="createOpen = true">
                             <Plus class="h-4 w-4" /> Add Permission
                         </button>
                     </div>
                 </div>
                 <div class="overflow-x-auto" :aria-busy="loading">
                     <table class="w-full min-w-[750px] text-left text-sm">
-                        <thead class="bg-[#E3F2FD] text-[#0D47A1]">
+                        <thead class="admin-table-head">
                             <tr>
                                 <th scope="col" class="px-5 py-4 font-semibold">#</th>
                                 <th scope="col" class="px-5 py-4 font-semibold">Permission</th>
@@ -151,7 +148,7 @@
                                 <th  scope="col" class="px-5 py-4 text-center font-semibold">Actions</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-[#E3F2FD]">
+                        <tbody class="admin-table-body">
                             <tr v-for="(permission, index) in permissions.data" :key="permission.id" class="hover:bg-blue-50/50">
                                 <td class="px-5 py-4 text-gray-500">{{ permissions.from + index }}</td>
                                 <td class="px-5 py-4 font-medium text-gray-800">{{ permission.name }}</td>
@@ -176,19 +173,19 @@
                         </tbody>
                     </table>
                 </div>
-                <div class="flex flex-col gap-3 border-t border-[#E3F2FD] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div class="admin-pagination">
                     <p class="text-sm text-gray-500">Showing {{ permissions.from ?? 0 }} to {{ permissions.to ?? 0 }} of {{ permissions.total }} permissions</p>
-                    <nav aria-label="Permission pagination" class="flex items-center gap-3 text-sm text-[#0D47A1]">
-                        <button v-if="permissions.prev_page_url" type="button" :disabled="loading" class="rounded-lg border border-[#90CAF9] p-2 hover:bg-[#E3F2FD] disabled:opacity-50" aria-label="Previous page" @click="loadPermissions(permissions.current_page - 1)"><ChevronLeft class="h-4 w-4" /></button>
-                        <button v-else disabled aria-label="Previous page" class="rounded-lg border border-gray-200 p-2 text-gray-300"><ChevronLeft class="h-4 w-4" /></button>
-                        <span>Page {{ permissions.current_page }} of {{ permissions.last_page }}</span>
-                        <button v-if="permissions.next_page_url" type="button" :disabled="loading" class="rounded-lg border border-[#90CAF9] p-2 hover:bg-[#E3F2FD] disabled:opacity-50" aria-label="Next page" @click="loadPermissions(permissions.current_page + 1)"><ChevronRight class="h-4 w-4" /></button>
-                        <button v-else disabled aria-label="Next page" class="rounded-lg border border-gray-200 p-2 text-gray-300"><ChevronRight class="h-4 w-4" /></button>
+                    <nav aria-label="Permission pagination">
+                        <button v-if="permissions.prev_page_url" type="button" :disabled="loading" class="admin-page-button" aria-label="Previous page" @click="loadPermissions(permissions.current_page - 1)"><ChevronLeft class="h-4 w-4" /></button>
+                        <button v-else disabled aria-label="Previous page" class="admin-page-button"><ChevronLeft class="h-4 w-4" /></button>
+                        <span class="admin-page-number">Page {{ permissions.current_page }} of {{ permissions.last_page }}</span>
+                        <button v-if="permissions.next_page_url" type="button" :disabled="loading" class="admin-page-button" aria-label="Next page" @click="loadPermissions(permissions.current_page + 1)"><ChevronRight class="h-4 w-4" /></button>
+                        <button v-else disabled aria-label="Next page" class="admin-page-button"><ChevronRight class="h-4 w-4" /></button>
                     </nav>
                 </div>
             </div>
         </div>
-        <dialog ref="dialog" aria-labelledby="permission-dialog-title" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-blue-100 bg-white p-6 shadow-xl backdrop:bg-black/50" @cancel.prevent="closeDialog">
+        <dialog ref="dialog" aria-labelledby="permission-dialog-title" class="admin-dialog m-auto w-[calc(100%-2rem)] max-w-md p-6" @cancel.prevent="closeDialog">
             <form @submit.prevent="submit">
                 <p v-if="form.error" role="alert" class="mb-3 text-sm text-red-600">{{ form.error }}</p>
                 <div class="mb-4 flex items-center justify-between gap-4">

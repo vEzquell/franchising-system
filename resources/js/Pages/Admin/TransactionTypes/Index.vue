@@ -2,6 +2,7 @@
 import { computed, inject, reactive, ref } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
 import { Pencil, Plus, Tags, X } from 'lucide-vue-next'
+import AdminPageHeading from '@/Components/AdminPageHeading.vue'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
 import http from '@/lib/http'
 
@@ -52,17 +53,13 @@ async function save() {
 <template>
     <AuthenticatedLayout>
         <Head title="Transaction Types" />
-        <div class="min-h-full p-4 md:p-6">
+        <div class="admin-page">
             <p v-if="notice" role="status" class="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-800">{{ notice }}</p>
-            <section aria-labelledby="transaction-types-title" class="overflow-hidden rounded-xl border border-blue-200 bg-white shadow-sm">
-                <div class="flex flex-wrap items-center justify-between gap-4 p-5">
-                    <div class="flex items-start gap-3">
-                        <Tags aria-hidden="true" class="mt-0.5 h-6 w-6 shrink-0 text-[#0D47A1]" />
-                        <div>
-                            <h1 id="transaction-types-title" class="text-xl font-bold text-[#0D47A1]">Transaction Types</h1>
-                            <p class="mt-1 text-sm text-slate-600">Choose which types staff can use when filing transactions.</p>
-                        </div>
-                    </div>
+            <section aria-labelledby="transaction-types-title" class="admin-panel">
+                <div class="admin-panel-header flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                    <AdminPageHeading title="Transaction Types" :icon="Tags" title-id="transaction-types-title">
+                        Choose which types staff can use when filing transactions.
+                    </AdminPageHeading>
                     <div class="flex flex-wrap items-center gap-2">
                         <Link :href="route('requirements.index')" class="rounded-lg border border-blue-200 px-3 py-2.5 text-sm font-semibold text-[#0D47A1] hover:bg-blue-50">Manage requirements</Link>
                         <button type="button" class="inline-flex items-center gap-2 rounded-lg bg-[#0D47A1] px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900" @click="openForm()"><Plus aria-hidden="true" class="h-4 w-4" /> Add type</button>
@@ -70,10 +67,10 @@ async function save() {
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[480px] text-left text-sm">
-                        <thead class="bg-[#E3F2FD] text-[#0D47A1]">
+                        <thead class="admin-table-head">
                             <tr><th scope="col" class="px-5 py-3">Name</th><th scope="col" class="px-5 py-3">Workflow</th><th scope="col" class="px-5 py-3">Availability</th><th scope="col" class="px-5 py-3 text-right">Actions</th></tr>
                         </thead>
-                        <tbody class="divide-y divide-blue-100">
+                        <tbody class="admin-table-body">
                             <tr v-for="type in orderedTypes" :key="type.code" class="hover:bg-blue-50/50">
                                 <th scope="row" class="px-5 py-3 font-semibold break-words text-slate-800">{{ type.name }}</th>
                                 <td class="px-5 py-3 capitalize text-slate-600">{{ builtInCodes.includes(type.code) ? type.code : 'General' }}</td>
@@ -86,7 +83,7 @@ async function save() {
             </section>
         </div>
 
-        <dialog ref="dialog" aria-labelledby="transaction-type-form-title" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl border border-blue-200 bg-white shadow-xl backdrop:bg-black/50" @cancel.prevent="closeForm">
+        <dialog ref="dialog" aria-labelledby="transaction-type-form-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto" @cancel.prevent="closeForm">
             <form class="space-y-4 p-5" @submit.prevent="save">
                 <div class="flex items-center justify-between gap-3">
                     <h2 id="transaction-type-form-title" class="text-lg font-bold text-[#0D47A1]">{{ editingCode ? 'Edit transaction type' : 'Add transaction type' }}</h2>

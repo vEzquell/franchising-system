@@ -13,3 +13,55 @@
         background-color: var(--color-blue-50);
     }
 }
+
+@utility admin-page {
+    @apply min-h-full min-w-0 bg-gradient-to-b from-[#E3F2FD]/45 via-[#E3F2FD]/20 to-slate-50/40 p-4 md:p-6 lg:p-8;
+}
+
+@utility admin-panel {
+    @apply overflow-hidden rounded-2xl border border-[#90CAF9]/45 bg-white shadow-sm ring-1 ring-slate-950/[0.02];
+}
+
+@utility admin-panel-header {
+    @apply border-b border-[#E3F2FD] bg-gradient-to-r from-white via-white to-[#E3F2FD]/25 p-5 sm:p-6;
+}
+
+@utility admin-table-head {
+    @apply border-b border-[#90CAF9]/40 bg-[#E3F2FD]/75 text-[11px] font-bold uppercase tracking-wider text-[#0D47A1];
+}
+
+@utility admin-table-body {
+    @apply divide-y divide-[#E3F2FD]/80 transition-opacity duration-150;
+}
+
+@utility admin-search {
+    @apply w-full rounded-xl border border-[#90CAF9]/80 bg-slate-50/50 py-2.5 pl-10 pr-4 text-sm text-slate-800 transition-colors placeholder:text-slate-400 focus:border-[#2196F3] focus:bg-white focus:outline-none focus:ring-3 focus:ring-[#90CAF9]/40;
+}
+
+@utility admin-primary-button {
+    @apply inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#2196F3] px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0D47A1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0D47A1] disabled:opacity-50;
+}
+
+@utility admin-pagination {
+    @apply flex flex-col gap-3 border-t border-[#E3F2FD] bg-slate-50/50 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between;
+
+    & > p {
+        @apply text-xs font-medium text-slate-500;
+    }
+
+    & > nav {
+        @apply flex flex-wrap items-center gap-2 text-xs font-semibold text-[#0D47A1];
+    }
+}
+
+@utility admin-page-button {
+    @apply inline-flex items-center gap-1 rounded-xl border border-[#90CAF9]/80 bg-white px-3 py-1.5 text-[#0D47A1] shadow-2xs transition-colors hover:bg-[#E3F2FD] disabled:pointer-events-none disabled:opacity-40;
+}
+
+@utility admin-page-number {
+    @apply rounded-lg bg-[#E3F2FD]/70 px-3 py-1.5 tabular-nums;
+}
+
+@utility admin-dialog {
+    @apply rounded-2xl border border-[#90CAF9]/50 bg-white shadow-2xl ring-1 ring-slate-950/5 backdrop:bg-slate-950/60 backdrop:backdrop-blur-xs;
+}

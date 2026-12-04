@@ -1,6 +1,6 @@
 <script setup>
 import { inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { X } from 'lucide-vue-next'
+import { Paperclip, X } from 'lucide-vue-next'
 import Attachments from '../Transactions/Attachments.vue'
 import DocumentPreview from './DocumentPreview.vue'
 import { formatOwnerName } from '@/lib/formatOwnerName'
@@ -102,19 +102,40 @@ onBeforeUnmount(() => request?.abort())
 </script>
 <template>
     <Teleport to="body">
-        <dialog ref="dialog" aria-labelledby="ownership-documents-title" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl backdrop:bg-black/50" @cancel.prevent="close" @close="open = false">
-            <div class="mb-4 flex items-center justify-between"><h2 id="ownership-documents-title" class="text-lg font-bold text-[#0D47A1]">{{ mode === 'add' ? 'Add attachments' : 'View attachments' }}</h2><button type="button" :disabled="saving" aria-label="Close attachments dialog" class="rounded-lg p-2 hover:bg-blue-50" @click="close"><X class="h-5 w-5" /></button></div>
-            <p v-if="loading" role="status" class="text-sm text-gray-500">Loading documents...</p>
-            <p v-if="errorMessage" role="alert" class="text-sm text-red-600">{{ errorMessage }} <button type="button" :disabled="saving" class="underline" @click="load">Retry</button></p>
-            <div v-if="ownership" class="space-y-4 text-sm">
-                <div class="rounded-lg bg-blue-50 p-3"><p><strong>Franchise:</strong> {{ ownership.franchise?.franchise_number }}</p><p><strong>Owner:</strong> {{ fullName(ownership.owner) }}</p><p><strong>Period:</strong> {{ ownership.started_at?.slice(0, 10) }} to {{ ownership.ended_at?.slice(0, 10) || 'Present' }}</p></div>
+        <dialog ref="dialog" aria-labelledby="ownership-documents-title" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl border border-[#90CAF9]/50 bg-white p-0 shadow-2xl ring-1 ring-slate-950/5 backdrop:bg-slate-950/60 backdrop:backdrop-blur-xs" @cancel.prevent="close" @close="open = false">
+            <header class="flex items-center justify-between gap-3 border-b border-[#E3F2FD] bg-gradient-to-r from-white to-[#E3F2FD]/25 px-5 py-4 sm:px-6">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E3F2FD] text-[#0D47A1]">
+                        <Paperclip aria-hidden="true" class="h-4 w-4" />
+                    </span>
+                    <h2 id="ownership-documents-title" class="text-lg font-bold tracking-tight text-[#0D47A1]">{{ mode === 'add' ? 'Add attachments' : 'View attachments' }}</h2>
+                </div>
+                <button type="button" :disabled="saving" aria-label="Close attachments dialog" class="rounded-xl p-2 text-slate-500 hover:bg-blue-50 disabled:opacity-50" @click="close"><X aria-hidden="true" class="h-5 w-5" /></button>
+            </header>
+            <p v-if="loading" role="status" class="px-5 py-4 text-sm text-slate-500 sm:px-6">Loading documents...</p>
+            <p v-if="errorMessage" role="alert" class="mx-5 my-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 sm:mx-6">{{ errorMessage }} <button type="button" :disabled="saving" class="font-semibold underline" @click="load">Retry</button></p>
+            <div v-if="ownership" class="space-y-5 px-5 py-5 text-sm sm:px-6">
+                <dl class="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2">
+                    <div>
+                        <dt class="text-xs font-medium text-slate-500">Franchise number</dt>
+                        <dd class="mt-1 break-words font-mono font-bold text-slate-900">{{ ownership.franchise?.franchise_number }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-medium text-slate-500">Owner</dt>
+                        <dd class="mt-1 break-words font-semibold text-slate-900">{{ fullName(ownership.owner) }}</dd>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <dt class="text-xs font-medium text-slate-500">Ownership period</dt>
+                        <dd class="mt-1 font-medium text-slate-700">{{ ownership.started_at?.slice(0, 10) }} to {{ ownership.ended_at?.slice(0, 10) || 'Present' }}</dd>
+                    </div>
+                </dl>
                 <div v-if="mode === 'view'">
                     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <h3 class="font-semibold">Saved documents</h3>
                         <button v-if="ownership.attachments.length" type="button" :disabled="loading" class="rounded-lg bg-[#0D47A1] px-3 py-2 font-medium text-white hover:bg-blue-900 disabled:opacity-50" @click="previewDocuments()">Preview all as PDF</button>
                     </div>
-                    <ul v-if="ownership.attachments.length" class="divide-y divide-blue-100 rounded-lg border border-blue-100">
-                        <li v-for="attachment in ownership.attachments" :key="attachment.id" class="flex items-center justify-between gap-3 p-3">
+                    <ul v-if="ownership.attachments.length" class="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                        <li v-for="attachment in ownership.attachments" :key="attachment.id" class="flex flex-wrap items-center justify-between gap-3 p-3">
                             <div class="min-w-0">
                                 <p class="break-words font-medium">{{ attachment.document_name || attachment.original_name }}</p>
                                 <p v-if="attachment.document_type" class="break-words text-xs text-gray-500">{{ attachment.document_type }}</p>
@@ -125,7 +146,7 @@ onBeforeUnmount(() => request?.abort())
                             </div>
                         </li>
                     </ul>
-                    <p v-if="!ownership.attachments.length" class="text-gray-500">No documents uploaded yet.</p>
+                    <p v-if="!ownership.attachments.length" class="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-slate-500">No documents uploaded yet.</p>
                 </div>
                 <form v-else @submit.prevent="submit">
                     <fieldset :disabled="saving"><Attachments v-if="open" v-model="files" :errors="errors" /></fieldset>
@@ -133,7 +154,7 @@ onBeforeUnmount(() => request?.abort())
                 </form>
             </div>
         </dialog>
-        <dialog ref="deleteDialog" aria-labelledby="attachment-delete-title" aria-describedby="attachment-delete-description" class="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-xl bg-white p-6 shadow-xl backdrop:bg-black/50" @cancel.prevent="cancelDelete">
+        <dialog ref="deleteDialog" aria-labelledby="attachment-delete-title" aria-describedby="attachment-delete-description" class="admin-dialog fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md p-6" @cancel.prevent="cancelDelete">
             <form @submit.prevent="deleteAttachment">
                 <h2 id="attachment-delete-title" class="mb-3 text-lg font-bold text-[#0D47A1]">Delete attachment</h2>
                 <p id="attachment-delete-description" class="break-words text-sm text-gray-700">Permanently delete “{{ attachmentToDelete?.document_name || attachmentToDelete?.original_name }}”<template v-if="attachmentToDelete?.franchise_transaction_id"> from this ownership record and its linked transaction</template>?</p>
