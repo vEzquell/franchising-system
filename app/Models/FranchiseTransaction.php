@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Enums\TransactionType;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
 
 class FranchiseTransaction extends Model
 {
@@ -14,6 +18,7 @@ class FranchiseTransaction extends Model
         'franchise_id',
         'filing_group_id',
         'transaction_type',
+        'transaction_batch_id',
         'status',
         'date_filed',
         'certificate_issue_date',
@@ -25,7 +30,7 @@ class FranchiseTransaction extends Model
         'requirements_only',
     ];
 
-    protected $hidden = ['filing_group_id'];
+    protected $hidden = ['filing_group_id', 'transaction_batch_id', 'filing_vehicle_id'];
 
     protected function casts(): array
     {
@@ -33,16 +38,34 @@ class FranchiseTransaction extends Model
             'date_filed' => 'date',
             'certificate_issue_date' => 'date:Y-m-d',
             'approved_at' => 'datetime',
+            'first_approved_at' => 'datetime',
+            'first_approved_by' => 'integer',
+            'created_by' => 'integer',
             'requirements_only' => 'boolean',
+            'needs_correction' => 'boolean',
         ];
     }
 
-    public function nextStatuses(): array
+    /** @return list<string> */
+    public function nextStatuses(?User $reviewer = null): array
     {
-        return match ($this->status) {
+        $statuses = match ($this->status) {
             'pending' => ['under_review', 'approved', 'rejected', 'cancelled'],
             'under_review' => ['approved', 'rejected', 'cancelled'],
             default => [],
+        };
+
+        return $reviewer !== null && $this->reviewRestriction($reviewer) !== null
+            ? array_values(array_diff($statuses, ['approved', 'rejected']))
+            : $statuses;
+    }
+
+    public function reviewRestriction(User $reviewer): ?string
+    {
+        return match ($reviewer->id) {
+            $this->created_by => 'The filer cannot approve or reject their own transaction.',
+            $this->first_approved_by => 'A different staff account must complete this review.',
+            default => null,
         };
     }
 
@@ -51,7 +74,9 @@ class FranchiseTransaction extends Model
     {
         $ownerships ??= FranchiseOwnership::query();
 
-        if ($this->transaction_type === 'amendment' && ($transfer = $this->amendment?->transfer)) {
+        $typeCode = $this->transaction_type;
+
+        if ($typeCode === 'amendment' && ($transfer = $this->amendment?->transfer)) {
             if ($this->status !== 'approved' || $transfer->transfer_date === null) {
                 return null;
             }
@@ -66,7 +91,7 @@ class FranchiseTransaction extends Model
         }
 
         $filingDate = $this->date_filed->toDateString();
-        $ownerId = match ($this->transaction_type) {
+        $ownerId = match ($typeCode) {
             'application' => $this->vehicleDetails?->franchise_owner_id,
             'renewal' => $this->renewal?->franchise_owner_id,
             default => null,
@@ -87,9 +112,17 @@ class FranchiseTransaction extends Model
         return $this->belongsTo(Franchise::class, 'franchise_id');
     }
 
-    public function type(): BelongsTo
+    protected function transactionTypeName(): Attribute
     {
-        return $this->belongsTo(TransactionType::class, 'transaction_type');
+        return Attribute::get(fn (?string $label): string => $label
+            ?? TransactionType::tryFrom($this->transaction_type)?->label()
+            ?? Str::headline($this->transaction_type));
+    }
+
+    public function releasesSticker(): bool
+    {
+        return $this->transaction_type === TransactionType::Sticker->value
+            || strcasecmp($this->transaction_type_name, TransactionType::Sticker->label()) === 0;
     }
 
     public function creator(): BelongsTo
@@ -100,6 +133,11 @@ class FranchiseTransaction extends Model
     public function processor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'processed_by');
+    }
+
+    public function firstApprover(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'first_approved_by');
     }
 
     public function approver(): BelongsTo
@@ -125,6 +163,29 @@ class FranchiseTransaction extends Model
     public function vehicleDetails(): HasOne
     {
         return $this->hasOne(FranchiseTransactionVehicle::class);
+    }
+
+    public function filingOwner(): BelongsTo
+    {
+        return $this->belongsTo(FranchiseOwner::class, 'filing_owner_id');
+    }
+
+    #[Scope]
+    protected function withFilingVehicleId(Builder $query): Builder
+    {
+        return $query->addSelect([
+            'filing_vehicle_id' => FranchiseVehicleAssignment::query()
+                ->select('vehicle_id')
+                ->whereColumn('franchise_id', 'franchise_transactions.franchise_id')
+                ->whereColumn('started_at', '<=', 'franchise_transactions.date_filed')
+                ->where(fn (Builder $period) => $period->whereNull('ended_at')->orWhereColumn('ended_at', '>', 'franchise_transactions.date_filed'))
+                ->orderByDesc('started_at')->orderByDesc('id')->limit(1),
+        ]);
+    }
+
+    public function filingVehicle(): BelongsTo
+    {
+        return $this->belongsTo(Vehicle::class, 'filing_vehicle_id');
     }
 
     public function attachments(): HasMany

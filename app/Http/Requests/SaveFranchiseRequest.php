@@ -23,6 +23,7 @@ class SaveFranchiseRequest extends FormRequest
     {
         return [
             'franchise_number' => ['required', 'string', 'max:50', Rule::unique('franchises', 'franchise_number')->ignore($this->route('franchise'))],
+            'ttfo_number' => ['nullable', 'string', 'max:50'],
             'status' => ['required', Rule::in(['active', 'expired', 'suspended', 'unavailable'])],
             'date_issued' => ['nullable', 'date_format:Y-m-d'],
             'expiration_date' => ['nullable', 'date_format:Y-m-d', ...($this->filled('date_issued') ? ['after_or_equal:date_issued'] : [])],

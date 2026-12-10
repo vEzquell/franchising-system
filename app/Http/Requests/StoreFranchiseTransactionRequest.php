@@ -2,8 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\TransactionType;
 use App\Models\FranchiseVehicleAssignment;
-use App\Models\TransactionType;
 use App\Services\RecordReference;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -11,6 +11,11 @@ use Illuminate\Validation\Rule;
 class StoreFranchiseTransactionRequest extends FormRequest
 {
     use ValidatesVehicle;
+
+    private function workflow(): string
+    {
+        return TransactionType::workflowFor($this->input('transaction_type'));
+    }
 
     protected function prepareForValidation(): void
     {
@@ -51,12 +56,12 @@ class StoreFranchiseTransactionRequest extends FormRequest
             $assignments = FranchiseVehicleAssignment::where('franchise_id', $franchiseId)
                 ->whereDate('started_at', '<=', today())
                 ->where(fn ($query) => $query->whereNull('ended_at')->orWhereDate('ended_at', '>', today()));
-            if ($this->input('transaction_type') === 'renewal') {
+            if ($this->workflow() === 'renewal') {
                 if ($this->input('vehicle.mode') !== 'existing' || ! (clone $assignments)->where('vehicle_id', $this->input('vehicle.id'))->exists()) {
                     $validator->errors()->add('vehicle.id', 'Select the vehicle currently assigned to this franchise.');
                 }
             }
-            if ($this->input('transaction_type') === 'substitution' && ! (clone $assignments)->where('vehicle_id', $this->input('details.previous_vehicle_id'))->exists()) {
+            if ($this->workflow() === 'substitution' && ! (clone $assignments)->where('vehicle_id', $this->input('details.previous_vehicle_id'))->exists()) {
                 $validator->errors()->add('details.previous_vehicle_id', 'The previous vehicle must be assigned to this franchise.');
             }
             if ($this->changesVehicleDuringTransfer()) {
@@ -70,7 +75,7 @@ class StoreFranchiseTransactionRequest extends FormRequest
                     $validator->errors()->add('details.previous_vehicle_id', 'The previous vehicle must be assigned to this franchise on the transfer date.');
                 }
             }
-            if ($this->input('transaction_type') === 'application' && ! $this->filled('details.franchise_owner_id')) {
+            if ($this->workflow() === 'application' && ! $this->filled('details.franchise_owner_id')) {
                 $validator->errors()->add('details.franchise_owner_id', 'Select the applicant / owner.');
             }
         });
@@ -78,33 +83,34 @@ class StoreFranchiseTransactionRequest extends FormRequest
 
     private function changesVehicleDuringTransfer(): bool
     {
-        return $this->input('transaction_type') === 'amendment'
+        return $this->workflow() === 'amendment'
             && $this->input('details.amendment_type') === 'transfer_ownership'
             && $this->boolean('details.change_vehicle');
     }
 
     public function rules(): array
     {
-        $hasBuiltInWorkflow = TransactionType::hasBuiltInWorkflow($this->input('transaction_type'));
+        $workflow = $this->workflow();
+        $hasBuiltInWorkflow = $workflow !== 'general';
         $rules = [
             ...$this->vehicleRules(),
             'vehicle' => [
-                Rule::requiredIf($this->changesVehicleDuringTransfer() || ($this->routeIs('transactions.store') && in_array($this->input('transaction_type'), ['application', 'renewal', 'substitution']))),
-                Rule::prohibitedIf(! $hasBuiltInWorkflow || ($this->input('transaction_type') === 'amendment' && ! $this->changesVehicleDuringTransfer())),
+                Rule::requiredIf($this->changesVehicleDuringTransfer() || ($this->routeIs('transactions.store') && in_array($workflow, ['application', 'renewal', 'substitution'], true))),
+                Rule::prohibitedIf(! $hasBuiltInWorkflow || ($workflow === 'amendment' && ! $this->changesVehicleDuringTransfer())),
                 'array',
             ],
             'attachments' => ['sometimes', 'array', 'max:10'],
             'attachments.*.document_name' => ['required', 'string', 'max:255'],
             'attachments.*.document_type' => ['sometimes', 'required', 'string', 'max:100'],
             'attachments.*.file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
-            'transaction_type' => ['bail', 'required', 'string', 'max:24', 'regex:/^[a-z0-9_]+$/', Rule::exists(TransactionType::class, 'code')->where('is_active', true)],
+            'transaction_type' => TransactionType::INPUT_RULES,
+            'remarks' => ['nullable', 'string', 'max:5000'],
             ...($hasBuiltInWorkflow ? [
                 'certificate_issue_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
                 'details' => ['required', 'array'],
             ] : [
                 'certificate_issue_date' => ['prohibited'],
                 'details' => ['prohibited'],
-                'remarks' => ['nullable', 'string', 'max:5000'],
             ]),
             ...($this->routeIs('transactions.store') ? ['franchise_id' => ['required', 'integer', 'exists:franchises,id']] : []),
         ];
@@ -112,7 +118,7 @@ class StoreFranchiseTransactionRequest extends FormRequest
             ->where('franchise_id', ($this->route('franchise')?->id ?? $this->input('franchise_id')))->whereDate('started_at', '<=', today())
             ->where(fn ($period) => $period->whereNull('ended_at')->orWhereDate('ended_at', '>', today())));
 
-        return [...$rules, ...match ($this->input('transaction_type')) {
+        return [...$rules, ...match ($workflow) {
             'renewal' => [
                 'details.franchise_owner_id' => ['required', 'integer', $owner],
                 'details.renewal_date' => ['required', 'date_format:Y-m-d'],

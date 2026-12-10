@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\Franchise;
-use App\Models\TransactionType;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +11,6 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->franchise = Franchise::create(['franchise_number' => 'sc-0001']);
-    $this->stickerType = TransactionType::factory()->create(['name' => 'Sticker']);
     $staff = User::factory()->make(['username' => 'sticker-staff']);
     $this->staff = User::create($staff->only(['name', 'username', 'password']));
     $this->viewPermission = Permission::create(['name' => 'view franchise', 'guard_name' => 'web']);
@@ -34,29 +32,29 @@ test('approving a sticker transaction releases the franchise number suffix for t
 
     $this->postJson(route('transactions.file'), [
         'franchise_id' => recordReference($this->franchise),
-        'filings' => [['transaction_type' => $this->stickerType->code]],
+        'filings' => [['transaction_type' => 'sticker']],
     ])->assertCreated();
     $transaction = $this->franchise->transactions()->sole();
     $statusUrl = protectedRecordRoute('transactions.status.update', $transaction);
 
     $this->patchJson($statusUrl, ['status' => 'under_review'])->assertOk();
     $this->assertDatabaseCount('franchise_stickers', 0);
-    $this->patchJson($statusUrl, ['status' => 'approved'])->assertOk();
+    $lastReviewer = approveTransaction($this, $transaction);
     $this->assertDatabaseHas('franchise_stickers', [
         'franchise_id' => $this->franchise->id,
         'year' => $this->year,
         'status' => 'released',
         'sticker_number' => '0001',
-        'released_by' => $this->staff->id,
+        'released_by' => $lastReviewer->id,
     ]);
     $this->patchJson($statusUrl, ['status' => 'approved'])->assertUnprocessable();
 
     $duplicate = $this->franchise->transactions()->create([
-        'transaction_type' => $this->stickerType->code,
+        'transaction_type' => 'sticker',
         'status' => 'pending',
         'date_filed' => today()->toDateString(),
     ]);
-    $this->patchJson(protectedRecordRoute('transactions.status.update', $duplicate), ['status' => 'approved'])->assertOk();
+    approveTransaction($this, $duplicate, $this->staff);
     $this->assertDatabaseCount('franchise_stickers', 1);
 
     $this->get(route('stickers.index', ['year' => $this->year - 1]))
@@ -95,11 +93,11 @@ test('a replacement stays pending until a new sticker transaction is approved', 
             ->missing('franchises.data.0.history'));
 
     $transaction = $this->franchise->transactions()->create([
-        'transaction_type' => $this->stickerType->code,
+        'transaction_type' => 'sticker',
         'status' => 'pending',
         'date_filed' => today()->toDateString(),
     ]);
-    $this->patchJson(protectedRecordRoute('transactions.status.update', $transaction), ['status' => 'approved'])->assertOk();
+    approveTransaction($this, $transaction, $this->staff);
     $this->assertDatabaseCount('franchise_stickers', 2);
     $this->assertDatabaseHas('franchise_stickers', [
         'id' => $pending->id,
@@ -112,7 +110,7 @@ test('a replacement stays pending until a new sticker transaction is approved', 
 test('historical sticker approvals are backfilled once using the local approval year', function () {
     $approvedAt = '2025-12-31 17:00:00';
     $this->franchise->transactions()->create([
-        'transaction_type' => $this->stickerType->code,
+        'transaction_type' => 'sticker',
         'status' => 'approved',
         'date_filed' => '2025-12-31',
         'approved_at' => $approvedAt,

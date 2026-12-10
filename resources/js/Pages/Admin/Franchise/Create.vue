@@ -11,7 +11,7 @@ const numberInput = ref(null)
 const processing = ref(false)
 const errors = ref({})
 const errorMessage = ref('')
-const defaults = () => ({ franchise_number: '', status: 'active', date_issued: '', expiration_date: '' })
+const defaults = () => ({ franchise_number: '', ttfo_number: '', status: 'active', date_issued: '', expiration_date: '' })
 const form = reactive(defaults())
 watch(open, async value => {
     await nextTick()
@@ -39,6 +39,7 @@ async function submit() {
     try {
         await http.post(route('franchise.store'), {
             ...form,
+            ttfo_number: form.ttfo_number.trim() || null,
             date_issued: form.date_issued || null,
             expiration_date: form.expiration_date || null,
         })
@@ -74,6 +75,11 @@ async function submit() {
                     <label for="create-franchise-number" class="mb-2 block text-sm font-medium text-gray-700">Franchise number <span aria-hidden="true" class="text-red-600">*</span></label>
                     <input v-uppercase id="create-franchise-number" ref="numberInput" v-model="form.franchise_number" required maxlength="50" :disabled="processing" :aria-invalid="!!errors.franchise_number" aria-describedby="create-franchise-number-error" class="w-full rounded-lg border border-[#90CAF9] px-3 py-2.5 text-sm focus:outline-[#2196F3]" />
                     <p id="create-franchise-number-error" role="alert" class="mt-1 text-sm text-red-600">{{ errors.franchise_number }}</p>
+                </div>
+                <div>
+                    <label for="create-franchise-ttfo" class="mb-2 block text-sm font-medium text-gray-700">TTFO No.</label>
+                    <input id="create-franchise-ttfo" v-model="form.ttfo_number" type="text" maxlength="50" :disabled="processing" :aria-invalid="!!errors.ttfo_number" aria-describedby="create-franchise-ttfo-error" class="w-full rounded-lg border border-[#90CAF9] px-3 py-2.5 text-sm focus:outline-[#2196F3]" />
+                    <p id="create-franchise-ttfo-error" role="alert" class="mt-1 text-sm text-red-600">{{ errors.ttfo_number }}</p>
                 </div>
                 <div>
                     <label for="create-franchise-status" class="mb-2 block text-sm font-medium text-gray-700">Status</label>

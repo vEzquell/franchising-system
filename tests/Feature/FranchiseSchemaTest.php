@@ -58,7 +58,9 @@ test('franchise history persists through the model relationships and date casts'
         ->and($nextOwner->incomingTransfers)->toHaveCount(1);
 
     $previousVehicle = Vehicle::create(['make_type' => 'Motorcycle', 'plate_number' => 'ABC123']);
-    $newVehicle = Vehicle::create(['make_type' => 'Motorcycle', 'chassis_number' => 'CHASSIS-002']);
+    $newVehicle = Vehicle::create(['make_type' => 'Motorcycle', 'chassis_number' => 'CHASSIS-002', 'mv_file_no' => '00100000350229']);
+    expect($previousVehicle->fresh()->mv_file_no)->toBeNull()
+        ->and($newVehicle->fresh()->mv_file_no)->toBe('00100000350229');
     $substitutionTransaction = $franchise->transactions()->create(['transaction_type' => 'substitution', 'date_filed' => '2026-11-17']);
     $substitution = $substitutionTransaction->substitution()->create(['previous_vehicle_id' => $previousVehicle->id, 'new_vehicle_id' => $newVehicle->id]);
     expect($substitution->transaction->is($substitutionTransaction))->toBeTrue()

@@ -60,7 +60,7 @@ class FranchiseController extends Controller
             ->orderByDesc('started_at')->orderByDesc('id')->get(['id', 'vehicle_id']);
 
         return response()->json([
-            'franchise' => $franchise->only(['franchise_number', 'status', 'date_issued', 'expiration_date', 'liner']),
+            'franchise' => $franchise->only(['franchise_number', 'ttfo_number', 'status', 'date_issued', 'expiration_date', 'liner']),
             'owner_count' => $this->franchiseServices->ownerCount($franchise),
             'current_ownerships' => $ownerships->map(function (FranchiseOwnership $ownership) use ($references, $showDocuments): array {
                 $data = $ownership->only(['id', 'started_at', 'ended_at', 'owner']);

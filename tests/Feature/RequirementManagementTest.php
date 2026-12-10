@@ -1,61 +1,65 @@
 <?php
 
 use App\Models\Franchise;
-use App\Models\Requirement;
+use App\Models\FranchiseTransaction;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Inertia\Testing\AssertableInertia as Assert;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
 
-uses(RefreshDatabase::class);
+test('requirements routes and checklist data are removed', function () {
+    $this->artisan('migrate', ['--no-interaction' => true])->assertSuccessful();
 
-beforeEach(function () {
-    $this->staff = User::create(['name' => 'Staff', 'username' => 'requirements-staff', 'password' => 'password']);
-    $this->staff->givePermissionTo(Permission::create(['name' => 'view transactions', 'guard_name' => 'web']));
-    $this->processPermission = Permission::create(['name' => 'process transactions', 'guard_name' => 'web']);
+    expect(Route::has('requirements.index'))->toBeFalse()
+        ->and(Route::has('requirements.store'))->toBeFalse()
+        ->and(Route::has('requirements.update'))->toBeFalse()
+        ->and(Route::has('requirements.destroy'))->toBeFalse()
+        ->and(Schema::hasTable('requirements'))->toBeFalse()
+        ->and(Schema::hasColumn('attachments', 'requirement_id'))->toBeFalse();
 });
 
-test('transaction processors can add and edit requirements for each transaction type', function () {
-    $this->staff->givePermissionTo($this->processPermission);
-    $this->actingAs($this->staff);
+test('removing requirements preserves previously uploaded transaction attachments', function () {
+    Storage::fake('local');
+    $this->artisan('migrate', ['--no-interaction' => true])->assertSuccessful();
+    $textTypes = require database_path('migrations/2026_12_07_015019_store_transaction_types_as_text.php');
+    $textTypes->down();
 
-    foreach (['application', 'renewal', 'amendment', 'substitution'] as $transactionType) {
-        $this->postJson(route('requirements.store'), ['transaction_type' => $transactionType, 'name' => 'Valid ID'])
-            ->assertCreated()->assertJsonPath('requirement.transaction_type', $transactionType);
-    }
+    $migration = require database_path('migrations/2026_12_07_011523_drop_requirements_from_transaction_filings.php');
+    $migration->down();
 
-    $requirement = Requirement::where('transaction_type', 'renewal')->sole();
-    $this->postJson(route('requirements.update', $requirement), [
-        'transaction_type' => 'renewal', 'name' => 'Valid ID', 'description' => 'Bring the original.',
-    ])->assertOk()->assertJsonPath('requirement.description', 'Bring the original.');
-    $this->get(route('requirements.index'))->assertInertia(fn (Assert $page) => $page
-        ->component('Admin/Requirements/Index')->where('transactionTypes.renewal', 'Renewal')->has('requirements', 4));
+    $staff = User::create(['name' => 'Staff', 'username' => 'requirements-retirement', 'password' => 'password']);
+    $staff->givePermissionTo(Permission::create(['name' => 'view transactions', 'guard_name' => 'web']));
+    $franchise = Franchise::create(['franchise_number' => 'F-LEGACY-ATTACHMENTS']);
+    $typeId = legacyTransactionTypeId('renewal');
+    $transactionId = DB::table('franchise_transactions')->insertGetId([
+        'franchise_id' => $franchise->id, 'transaction_type_id' => $typeId, 'date_filed' => today(),
+    ]);
+    $transaction = FranchiseTransaction::findOrFail($transactionId);
+    $requirementId = DB::table('requirements')->insertGetId(['transaction_type_id' => $typeId, 'name' => 'Valid ID']);
+    $path = 'transaction-attachments/id.pdf';
+    Storage::disk('local')->put($path, '%PDF');
+    $attachment = $transaction->attachments()->create([
+        'document_type' => 'Requirement',
+        'document_name' => 'Valid ID',
+        'original_name' => 'id.pdf',
+        'disk' => 'local',
+        'path' => $path,
+        'mime_type' => 'application/pdf',
+        'size' => 4,
+    ]);
+    DB::table('attachments')->where('id', $attachment->id)->update(['requirement_id' => $requirementId]);
 
-    $this->assertDatabaseHas('requirements', ['id' => $requirement->id, 'transaction_type' => 'renewal', 'description' => 'Bring the original.']);
-});
+    $migration->up();
 
-test('invalid categories and duplicate names within a transaction type are rejected', function () {
-    $this->staff->givePermissionTo($this->processPermission);
-    $this->actingAs($this->staff);
-    $data = ['transaction_type' => 'application', 'name' => 'Application form'];
-
-    $this->postJson(route('requirements.store'), $data)->assertCreated();
-    $this->postJson(route('requirements.store'), [...$data, 'name' => ' Application form '])
-        ->assertUnprocessable()->assertJsonValidationErrors('name');
-    $this->postJson(route('requirements.store'), ['transaction_type' => 'other', 'name' => '', 'description' => str_repeat('x', 1001)])
-        ->assertUnprocessable()->assertJsonValidationErrors(['transaction_type', 'name', 'description']);
-    $this->assertDatabaseCount('requirements', 1);
-});
-
-test('transaction viewers can read filing guidance but cannot manage requirements', function () {
-    $franchise = Franchise::create(['franchise_number' => 'F-REQ']);
-    $requirement = Requirement::create(['transaction_type' => 'application', 'name' => 'Application form']);
-    $this->get(route('requirements.index'))->assertRedirect(route('login'));
-
-    $this->actingAs($this->staff)->get(route('requirements.index'))->assertForbidden();
-    $this->postJson(route('requirements.store'), [])->assertForbidden();
-    $this->postJson(route('requirements.update', $requirement), [])->assertForbidden();
-    $this->getJson(protectedRecordRoute('transactions.options', $franchise))->assertOk()
-        ->assertJsonPath('requirements.0.transaction_type', 'application')
-        ->assertJsonPath('requirements.0.name', 'Application form');
+    $this->assertModelExists($transaction);
+    $this->assertDatabaseHas('attachments', [
+        'id' => $attachment->id,
+        'franchise_transaction_id' => $transaction->id,
+        'document_name' => 'Valid ID',
+        'path' => $path,
+    ]);
+    $this->actingAs($staff)->get(protectedRecordRoute('transactions.attachments.download', [$transaction, $attachment]))
+        ->assertDownload('id.pdf');
 });

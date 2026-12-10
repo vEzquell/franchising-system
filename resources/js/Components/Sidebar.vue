@@ -6,7 +6,6 @@ import { computed, inject } from 'vue'
 import {
     LayoutDashboard,
     FileText,
-    ClipboardList,
     Tags,
     Users,
     Settings,
@@ -82,18 +81,6 @@ const menus = computed(() => [
         routeName: 'transactions.index',
         icon: FileText,
         permission: 'view transactions',
-    },
-    {
-        name: 'Transaction Types',
-        routeName: 'transaction-types.index',
-        icon: Tags,
-        permission: 'process transactions',
-    },
-    {
-        name: 'Requirements',
-        routeName: 'requirements.index',
-        icon: ClipboardList,
-        permission: 'process transactions',
     },
     {
         name: 'Ownership',

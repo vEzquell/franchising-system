@@ -156,12 +156,13 @@ const saving = ref(false)
 const errors = ref({})
 const saveError = ref('')
 const notice = ref('')
-const editForm = reactive({ franchise_number: '', status: 'active', date_issued: '', expiration_date: '' })
+const editForm = reactive({ franchise_number: '', ttfo_number: '', status: 'active', date_issued: '', expiration_date: '' })
 
 function openEdit(franchise) {
     selected.value = franchise
     Object.assign(editForm, {
         franchise_number: franchise.franchise_number,
+        ttfo_number: franchise.ttfo_number ?? '',
         status: franchise.recorded_status ?? franchise.status,
         date_issued: franchise.date_issued?.slice(0, 10) ?? '',
         expiration_date: franchise.expiration_date?.slice(0, 10) ?? '',
@@ -184,6 +185,7 @@ async function saveEdit() {
         await http.post(route('franchise.update', selected.value.id), {
             ...editForm,
             franchise_number: editForm.franchise_number.trim(),
+            ttfo_number: editForm.ttfo_number.trim() || null,
             date_issued: editForm.date_issued || null,
             expiration_date: editForm.expiration_date || null,
         })
@@ -405,8 +407,8 @@ const franchiseView = ref(null)
                                             >
                                                 <Eye aria-hidden="true" class="h-4 w-4" />
                                             </button>
-                                            <!-- <button type="button" title="Edit franchise" :aria-label="`Edit ${franchise.franchise_number}`" class="rounded-xl border border-[#90CAF9]/60 bg-[#E3F2FD]/50 p-2 text-[#0D47A1] transition-all hover:bg-[#90CAF9]/40" @click="openEdit(franchise)"><Pencil aria-hidden="true" class="h-4 w-4" /></button>
-                                            <button type="button" title="Assign vehicle" :aria-label="`Assign vehicle to ${franchise.franchise_number}`" class="rounded-xl border border-teal-200/80 bg-teal-50/70 p-2 text-teal-700 transition-all hover:bg-teal-100" @click="openVehicleAssignment(franchise)"><Car aria-hidden="true" class="h-4 w-4" /></button> -->
+                                            <button type="button" title="Edit franchise" :aria-label="`Edit ${franchise.franchise_number}`" class="rounded-xl border border-[#90CAF9]/60 bg-[#E3F2FD]/50 p-2 text-[#0D47A1] transition-all hover:bg-[#90CAF9]/40" @click="openEdit(franchise)"><Pencil aria-hidden="true" class="h-4 w-4" /></button>
+                                            <!-- <button type="button" title="Assign vehicle" :aria-label="`Assign vehicle to ${franchise.franchise_number}`" class="rounded-xl border border-teal-200/80 bg-teal-50/70 p-2 text-teal-700 transition-all hover:bg-teal-100" @click="openVehicleAssignment(franchise)"><Car aria-hidden="true" class="h-4 w-4" /></button> -->
                                             <Link
                                                 :href="route('transactions.index', { create: 1, franchise: franchise.transaction_reference })"
                                                 title="Add transaction"
@@ -524,6 +526,12 @@ const franchiseView = ref(null)
                         <p v-if="errors.franchise_number" role="alert" class="mt-1 text-xs font-medium text-rose-600">
                             {{ errors.franchise_number }}
                         </p>
+                    </div>
+
+                    <div>
+                        <label for="edit-franchise-ttfo" class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-600">TTFO No.</label>
+                        <input id="edit-franchise-ttfo" v-model="editForm.ttfo_number" type="text" maxlength="50" :disabled="saving" :aria-invalid="!!errors.ttfo_number" aria-describedby="edit-franchise-ttfo-error" class="w-full rounded-xl border border-[#90CAF9] px-3.5 py-2.5 font-mono text-sm text-slate-800 focus:border-[#2196F3] focus:outline-none focus:ring-3 focus:ring-[#90CAF9]/40" />
+                        <p id="edit-franchise-ttfo-error" role="alert" class="mt-1 text-xs font-medium text-rose-600">{{ errors.ttfo_number }}</p>
                     </div>
 
                     <div>

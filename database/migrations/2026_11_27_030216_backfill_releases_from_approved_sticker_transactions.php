@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -12,10 +13,16 @@ return new class extends Migration
     public function up(): void
     {
         DB::transaction(function (): void {
+            $usesSnapshot = Schema::hasColumn('franchise_transactions', 'transaction_type_name');
+            $usesIds = Schema::hasColumn('franchise_transactions', 'transaction_type_id');
             $approvals = DB::table('franchise_transactions as transaction')
-                ->join('transaction_types as type', 'type.code', '=', 'transaction.transaction_type')
+                ->when($usesSnapshot,
+                    fn ($query) => $query->where(fn ($type) => $type->where('transaction.transaction_type', 'sticker')
+                        ->orWhereRaw('LOWER(transaction_type_name) = ?', ['sticker'])),
+                    fn ($query) => $query->join('transaction_types as type', $usesIds ? 'type.id' : 'type.code', '=', $usesIds ? 'transaction.transaction_type_id' : 'transaction.transaction_type')
+                        ->whereRaw('LOWER(type.name) = ?', ['sticker']),
+                )
                 ->join('franchises as franchise', 'franchise.id', '=', 'transaction.franchise_id')
-                ->whereRaw('LOWER(type.name) = ?', ['sticker'])
                 ->where('transaction.status', 'approved')
                 ->whereNotNull('transaction.approved_at')
                 ->select('transaction.franchise_id', 'franchise.franchise_number', 'transaction.approved_at', 'transaction.approved_by')

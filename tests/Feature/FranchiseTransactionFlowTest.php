@@ -87,14 +87,14 @@ test('renewal owner must belong to the selected franchise', function () {
     $this->assertDatabaseCount('franchise_transactions', 0);
 });
 
-test('filing timestamp is automatic and client filing date and remarks are ignored', function () {
+test('filing dates are automatic and application remarks are saved', function () {
     $this->travelTo(now()->setDate(2026, 11, 17)->setTime(10, 30, 45));
     $this->postJson(protectedRecordRoute('franchise.transactions.store', $this->franchise), [
         'transaction_type' => 'application', 'details' => ['confirmed' => true],
-        'date_filed' => '2000-01-01', 'created_at' => '2000-01-01', 'remarks' => 'Ignored',
+        'date_filed' => '2000-01-01', 'created_at' => '2000-01-01', 'remarks' => 'New application',
     ])->assertCreated();
     $transaction = $this->franchise->transactions()->sole();
     expect($transaction->created_at->format('Y-m-d H:i:s'))->toBe('2026-11-17 10:30:45')
         ->and($transaction->date_filed->format('Y-m-d'))->toBe('2026-11-17')
-        ->and($transaction->remarks)->toBeNull();
+        ->and($transaction->remarks)->toBe('New application');
 });

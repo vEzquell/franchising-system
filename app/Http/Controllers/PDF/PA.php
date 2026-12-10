@@ -7,7 +7,6 @@ use App\Models\Franchise;
 use App\Models\FranchiseTransaction;
 use FPDF;
 use Illuminate\Http\Response;
-use Illuminate\Support\Str;
 
 class PA extends Controller
 {
@@ -22,11 +21,11 @@ class PA extends Controller
         abort_if($franchise === null, 404);
 
         $filings = $transaction->filing_group_id === null
-            ? collect([$transaction->load('type')])
+            ? collect([$transaction])
             : $franchise->transactions()->where('filing_group_id', $transaction->filing_group_id)
-                ->with('type')->orderBy('id')->get();
+                ->orderBy('id')->get();
         $purpose = $filings
-            ->map(fn (FranchiseTransaction $filing): string => $filing->type?->name ?? Str::headline($filing->transaction_type))
+            ->map(fn (FranchiseTransaction $filing): string => $filing->transaction_type_name)
             ->join(', ', ' and ');
 
         return $this->renderPdf($franchise, $purpose);

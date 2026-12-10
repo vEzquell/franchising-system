@@ -92,8 +92,7 @@ class FranchiseServices
     public function transactions(Franchise $franchise): LengthAwarePaginator
     {
         return $franchise->transactions()
-            ->with('type:code,name')
-            ->select(['id', 'franchise_id', 'transaction_type', 'status', 'created_at', 'approved_at'])
+            ->select(['id', 'franchise_id', 'transaction_type', 'transaction_type_name', 'status', 'created_at', 'approved_at'])
             ->orderByDesc('created_at')->orderByDesc('id')->paginate(10)->withQueryString();
     }
 

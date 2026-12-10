@@ -174,6 +174,7 @@ onBeforeUnmount(() => {
                     <h2 id="view-franchise-title" class="mt-0.5 break-words font-mono text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
                         {{ details?.franchise.franchise_number ?? selected?.franchise_number }}
                     </h2>
+                    <p v-if="details?.franchise.ttfo_number" class="mt-1 break-words text-sm text-slate-600">TTFO No. {{ details.franchise.ttfo_number }}</p>
                 </div>
             </div>
 

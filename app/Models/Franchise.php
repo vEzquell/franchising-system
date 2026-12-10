@@ -19,6 +19,7 @@ class Franchise extends Model
 
     protected $fillable = [
         'franchise_number',
+        'ttfo_number',
         'status',
         'date_issued',
         'expiration_date',

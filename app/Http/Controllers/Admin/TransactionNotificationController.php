@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Notifications\TransactionActivity;
+use App\Services\RecordReference;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Notifications\DatabaseNotification;
+
+class TransactionNotificationController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $filters = $request->validate(['page' => ['sometimes', 'integer', 'min:1']]);
+        $notifications = $request->user()->notifications()->where('type', TransactionActivity::TYPE);
+        $unread = (clone $notifications)->whereNull('read_at')->count();
+        $items = $notifications->orderByDesc('id')->simplePaginate(15, page: (int) ($filters['page'] ?? 1))
+            ->through(fn (DatabaseNotification $notification): array => [
+                'id' => $notification->id,
+                'title' => $notification->data['title'],
+                'transaction_label' => $notification->data['transaction_label'],
+                'actor' => $notification->data['actor'],
+                'read' => $notification->read_at !== null,
+                'created_at' => $notification->created_at->toISOString(),
+            ]);
+
+        return response()->json([
+            'unread' => $unread,
+            'items' => $items->items(),
+            'has_more' => $items->hasMorePages(),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function open(Request $request, string $notification, RecordReference $references): RedirectResponse
+    {
+        $alerts = $request->user()->notifications()->where('type', TransactionActivity::TYPE)->whereKey($notification);
+        $alert = (clone $alerts)->firstOrFail();
+        $alerts->whereNull('read_at')->update(['read_at' => now()]);
+
+        return to_route('transactions.index', [
+            'open_transaction' => $references->encrypt('franchise_transactions', $alert->data['transaction_id']),
+        ], 303);
+    }
+}

@@ -369,13 +369,15 @@ test('franchise status and filters account for expiration after the last valid d
 test('page viewers can edit franchise details with validated dates and unique numbers', function () {
     $franchise = Franchise::create(['franchise_number' => 'F-EDIT']);
     Franchise::create(['franchise_number' => 'F-TAKEN']);
-    $payload = ['franchise_number' => 'F-UPDATED', 'status' => 'suspended', 'date_issued' => '2026-01-01', 'expiration_date' => '2027-01-01'];
+    $payload = ['franchise_number' => 'F-UPDATED', 'ttfo_number' => '00-012', 'status' => 'suspended', 'date_issued' => '2026-01-01', 'expiration_date' => '2027-01-01'];
     $this->actingAs($this->viewer)->postJson(route('franchise.update', $franchise), $payload)->assertOk();
-    $this->assertDatabaseHas('franchises', ['id' => $franchise->id, 'franchise_number' => 'F-UPDATED', 'status' => 'suspended']);
+    $this->assertDatabaseHas('franchises', ['id' => $franchise->id, 'franchise_number' => 'F-UPDATED', 'ttfo_number' => '00-012', 'status' => 'suspended']);
+    $this->getJson(protectedRecordRoute('franchise.details', $franchise))->assertOk()->assertJsonPath('franchise.ttfo_number', '00-012');
     $this->postJson(route('franchise.update', $franchise), [...$payload, 'franchise_number' => 'F-TAKEN'])->assertUnprocessable()->assertJsonValidationErrors('franchise_number');
     $this->postJson(route('franchise.update', $franchise), [...$payload, 'expiration_date' => '2025-01-01'])->assertUnprocessable()->assertJsonValidationErrors('expiration_date');
-    $this->postJson(route('franchise.update', $franchise), [...$payload, 'date_issued' => null, 'expiration_date' => null])->assertOk();
+    $this->postJson(route('franchise.update', $franchise), [...$payload, 'date_issued' => null, 'expiration_date' => null, 'ttfo_number' => null])->assertOk();
     expect($franchise->fresh()->date_issued)->toBeNull();
+    expect($franchise->fresh()->ttfo_number)->toBeNull();
 });
 
 test('franchise editing requires page access', function () {
@@ -386,9 +388,10 @@ test('franchise editing requires page access', function () {
 });
 
 test('page viewers can create franchises with validated fields', function () {
-    $data = ['franchise_number' => '  F-NEW  ', 'status' => 'active', 'date_issued' => '2026-01-01', 'expiration_date' => '2027-01-01'];
+    $data = ['franchise_number' => '  F-NEW  ', 'ttfo_number' => '00-017', 'status' => 'active', 'date_issued' => '2026-01-01', 'expiration_date' => '2027-01-01'];
     $this->actingAs($this->viewer)->postJson(route('franchise.store'), $data)->assertCreated()->assertJsonPath('message', 'Franchise created.');
-    $this->assertDatabaseHas('franchises', ['franchise_number' => 'F-NEW', 'status' => 'active']);
+    $this->assertDatabaseHas('franchises', ['franchise_number' => 'F-NEW', 'ttfo_number' => '00-017', 'status' => 'active']);
+    $this->postJson(route('franchise.store'), [...$data, 'franchise_number' => 'F-OTHER', 'ttfo_number' => str_repeat('0', 51)])->assertUnprocessable()->assertJsonValidationErrors('ttfo_number');
     $this->postJson(route('franchise.store'), $data)->assertUnprocessable()->assertJsonValidationErrors('franchise_number');
     $this->postJson(route('franchise.store'), [...$data, 'franchise_number' => 'F-OTHER', 'expiration_date' => '2025-01-01'])->assertUnprocessable()->assertJsonValidationErrors('expiration_date');
     $this->postJson(route('franchise.store'), ['franchise_number' => '   ', 'status' => 'invalid'])->assertUnprocessable()->assertJsonValidationErrors(['franchise_number', 'status']);
@@ -489,7 +492,7 @@ test('adding a transaction binds it to the selected franchise and starts pending
         ->and($transaction->approved_at)->toBeNull()
         ->and($transaction->processed_by)->toBeNull();
     expect($other->transactions()->count())->toBe(0);
-    $this->postJson(protectedRecordRoute('franchise.transactions.store', $franchise), ['transaction_type' => 'invalid', 'date_filed' => 'invalid'])->assertUnprocessable()->assertJsonValidationErrors(['transaction_type']);
+    $this->postJson(protectedRecordRoute('franchise.transactions.store', $franchise), ['transaction_type' => 'invalid type', 'date_filed' => 'invalid'])->assertUnprocessable()->assertJsonValidationErrors(['transaction_type']);
     $this->postJson(route('franchise.transactions.store', 999999), $data)->assertNotFound();
     $user = User::create(['name' => 'Other', 'username' => 'no-add-transaction', 'password' => 'password']);
     $this->actingAs($user)->postJson(protectedRecordRoute('franchise.transactions.store', $franchise), $data)->assertForbidden();

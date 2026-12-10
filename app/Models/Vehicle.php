@@ -12,6 +12,7 @@ class Vehicle extends Model
         'plate_number',
         'motor_number',
         'chassis_number',
+        'mv_file_no',
     ];
 
     public function outgoingSubstitutions(): HasMany

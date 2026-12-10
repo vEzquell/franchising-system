@@ -2,6 +2,7 @@
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Link, usePage } from '@inertiajs/vue3'
 import { ChevronDown, LogOut, Menu, Settings, ShieldCheck } from 'lucide-vue-next'
+import TransactionNotifications from '@/Components/TransactionNotifications.vue'
 
 defineEmits(['toggle-sidebar'])
 const page = usePage()
@@ -10,6 +11,7 @@ const dropdownOpen = ref(false)
 const account = ref(null)
 const trigger = ref(null)
 const user = computed(() => page.props.auth?.user)
+const canViewTransactions = computed(() => page.props.auth?.isSuperAdmin || page.props.auth?.permissions?.includes('view transactions'))
 const name = computed(() => user.value?.name || user.value?.username || 'My account')
 const initials = computed(() => name.value.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase())
 const title = computed(() => page.component.startsWith('Admin/User/') ? 'User Management' : page.component.includes('Dashboard') ? 'Dashboard' : 'Workspace')
@@ -52,6 +54,7 @@ onBeforeUnmount(() => {
             <div class="hidden items-center gap-2 border-r border-blue-100 pr-5 text-xs font-medium text-blue-500 md:flex">
                 <ShieldCheck class="h-4 w-4" /> Management Portal
             </div>
+            <TransactionNotifications v-if="canViewTransactions" />
             <div ref="account" class="relative" @focusout="closeOnFocusOut">
                 <button
                     id="account-toggle" ref="trigger" type="button" aria-label="Account options"

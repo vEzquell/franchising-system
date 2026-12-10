@@ -89,7 +89,7 @@ test('adding an overlapping previous owner and certificate preserves the current
         'document_type' => 'Franchise certificate', 'original_name' => 'renewal.pdf',
         'disk' => 'local', 'path' => 'renewal.pdf', 'mime_type' => 'application/pdf', 'size' => 10,
     ]);
-    $this->patchJson(protectedRecordRoute('transactions.status.update', $transaction), ['status' => 'approved'])->assertOk();
+    approveTransaction($this, $transaction, $this->staff);
     expect($transactionAttachment->fresh()->franchise_ownership_id)->toBe($this->ownership->id);
     expect($previous->attachments()->count())->toBe(1);
 });

@@ -1,166 +1,269 @@
 <script setup>
-import { computed, inject, nextTick, ref, watch } from 'vue'
-import { ScanLine, Upload, X } from 'lucide-vue-next'
-import http from '@/lib/http'
-import FranchiseSelect from './FranchiseSelect.vue'
-import ScannerCapture from './ScannerCapture.vue'
+    import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+    import { X } from 'lucide-vue-next'
+    import http from '@/lib/http'
+    import FranchiseSelect from './FranchiseSelect.vue'
+    import ReportFields from './ReportFields.vue'
+    import Attachments from './Attachments.vue'
+    import RenewalDetails from './RenewalDetails.vue'
 
-const open = defineModel('open', { type: Boolean, default: false })
-const props = defineProps({ initialFranchise: { type: Object, default: null }, transactionTypes: { type: Array, required: true } })
-const emit = defineEmits(['created'])
-const route = inject('route')
-const dialog = ref(null)
-const stepPanel = ref(null)
-const step = ref(1)
-const franchise = ref(null)
-const selectedCodes = ref([])
-const selectedTypes = computed(() => props.transactionTypes.filter(type => selectedCodes.value.includes(type.value)))
-const files = ref({})
-const fileErrors = ref({})
-const errors = ref({})
-const errorMessage = ref('')
-const saving = ref(false)
-const scanOpen = ref(false)
-const scannedRequirement = ref(null)
-const stepLabels = ['Transaction types', 'Franchise', 'Requirement attachments']
-const acceptedTypes = ['application/pdf', 'image/jpeg', 'image/png']
-const maxFileSize = 5 * 1024 * 1024
-const maxTotalSize = 6 * 1024 * 1024
-const typeErrors = computed(() => Object.entries(errors.value)
-    .filter(([field]) => /^filings\.\d+\.transaction_type$/.test(field)).map(([, message]) => message))
-const selectedRequirements = computed(() => selectedTypes.value.flatMap(type => type.requirements))
+    const open = defineModel('open', { type: Boolean, default: false })
+    const props = defineProps({
+        initialFranchise: { type: Object, default: null },
+        attachmentLimits: { type: Object, required: true },
+    })
+    const transactionTypes = [
+        { value: 'renewal', label: 'Renewal' },
+        { value: 'substitution', label: 'Substitution' },
+        { value: 'transfer', label: 'Transfer' },
+        { value: 'amendment', label: 'Amendment' },
+        { value: 'sticker', label: 'Sticker' },
+        { value: 'renewal_transfer', label: 'Renewal & Transfer', types: ['renewal', 'transfer'] },
+        { value: 'renewal_amendment', label: 'Renewal & Amendment', types: ['renewal', 'amendment'] },
+        { value: 'renewal_substitution', label: 'Renewal & Substitution', types: ['renewal', 'substitution'] },
+        { value: 'transfer_amendment', label: 'Transfer & Amendment', types: ['transfer', 'amendment'] },
+        { value: 'transfer_substitution', label: 'Transfer & Substitution', types: ['transfer', 'substitution'] },
+        { value: 'substitution_amendment', label: 'Substitution & Amendment', types: ['substitution', 'amendment'] },
+        { value: 'renewal_subst_transfer', label: 'Renewal, Substitution & Transfer', types: ['renewal', 'substitution', 'transfer'] },
+        { value: 'renewal_subst_amendment', label: 'Renewal, Substitution & Amendment', types: ['renewal', 'substitution', 'amendment'] },
+    ]
 
-watch(open, async value => {
-    await nextTick()
-    if (value) {
-        step.value = 1
-        franchise.value = props.initialFranchise
-        selectedCodes.value = []
-        files.value = {}
-        fileErrors.value = {}
-        errors.value = {}
-        errorMessage.value = ''
-        if (!dialog.value.open) dialog.value.showModal()
-        await nextTick()
-        stepPanel.value?.querySelector('input')?.focus()
-    } else {
-        scanOpen.value = false
-        dialog.value.close()
+    const attachment_requirements = {
+        renewal: [
+            'mtop_application_form',
+            'cedula',
+            'probational_authority',
+            'inspection_form',
+            'certificate_of_roadworthiness',
+            'original_franchise_certificate',
+            'LTO_OR_CR',
+            'brgy_certificate',
+            'toda_certificate',
+            'police_clearance',
+            'medical_certificate',
+            'drivers_license',
+            'government_id',
+            'insurance_policy',
+            '4_sides_photo_of_vehicle',
+            'sketch_map_of_garage',
+            'picture_of_garage',
+        ],
+        sticker: [
+            'sticker_application_form',
+            'inspection_form',
+            'original_franchise_certificate',
+            'LTO_OR_CR_Authorization',
+            'cedula',
+            'toda_certificate',
+            'drivers_license',
+            'government_id',
+        ],
+        transfer: [
+            'application_form',
+            'original_franchise_certificate',
+            'probational_authority',
+            'inspection_form',
+            'certificate_of_roadworthiness',
+            'LTO_OR_CR',
+            'valid_government_id_previous_owner',
+            'deed_of_conveyance',
+        ],
+        substitution: [
+            'application_form',
+            'original_franchise_certificate',
+            'probational_authority',
+            'inspection_form',
+            'certificate_of_roadworthiness',
+            'LTO_OR_CR_Authorization',
+            'insurance_policy',
+            '4_sides_photo_of_vehicle',
+        ],
     }
-})
+    const emit = defineEmits(['created'])
+    const route = inject('route')
+    const dialog = ref(null)
+    const typeDialog = ref(null)
+    const stepPanel = ref(null)
+    const typePanel = ref(null)
+    const step = ref(1)
+    const franchise = ref(null)
+    const selectedTypeValue = ref('')
+    const selectedType = computed(() => transactionTypes.find(type => type.value === selectedTypeValue.value))
+    const files = ref([])
+    const reportFields = ref({})
+    const renewalDetails = ref(null)
+    const renewalFields = ref({})
+    const loadingRenewal = ref(false)
+    const renewalError = ref('')
+    const isRenewal = computed(() => selectedTypeValue.value === 'renewal')
+    const renewalFranchiseId = computed(() => open.value && isRenewal.value ? franchise.value?.id : null)
+    let renewalRequest
+    const errors = ref({})
+    const errorMessage = ref('')
+    const saving = ref(false)
+    const stepLabels = ['Transaction type', 'Franchise']
+    const typeError = computed(() => errors.value['filings.0.transaction_type'] ?? errors.value['filings.0'])
 
-function close() {
-    if (!saving.value) open.value = false
-}
+    const requiredAttachments = computed(() => {
+        const type = selectedType.value
+        if (!type) return []
 
-async function goToStep(destination) {
-    step.value = destination
-    await nextTick()
-    stepPanel.value?.focus()
-}
+        const types = type.types ?? [type.value]
 
-function setFile(requirementId, file) {
-    const otherFiles = selectedRequirements.value
-        .filter(requirement => requirement.id !== requirementId)
-        .reduce((total, requirement) => total + (files.value[requirement.id]?.size ?? 0), 0)
-
-    if (!acceptedTypes.includes(file.type)) {
-        fileErrors.value[requirementId] = 'Choose a PDF, JPG, or PNG file.'
-    } else if (file.size > maxFileSize) {
-        fileErrors.value[requirementId] = 'Each file must be 5 MB or smaller.'
-    } else if (file.size + otherFiles > maxTotalSize) {
-        fileErrors.value[requirementId] = 'Attachments must total no more than 6 MB per submission.'
-    } else {
-        files.value[requirementId] = file
-        delete fileErrors.value[requirementId]
-        return true
-    }
-
-    return false
-}
-
-function upload(event, requirementId) {
-    const file = event.target.files[0]
-    if (file) setFile(requirementId, file)
-    event.target.value = ''
-}
-
-function remove(requirementId) {
-    delete files.value[requirementId]
-    delete fileErrors.value[requirementId]
-}
-
-function startScan(requirementId) {
-    scannedRequirement.value = requirementId
-    delete fileErrors.value[requirementId]
-    scanOpen.value = true
-}
-
-function saveScan([file]) {
-    if (file && setFile(scannedRequirement.value, file)) scanOpen.value = false
-}
-
-async function submit() {
-    if (saving.value || !selectedTypes.value.length) return
-    if (step.value === 1 || (step.value === 2 && franchise.value)) {
-        await goToStep(step.value + 1)
-        return
-    }
-    if (!franchise.value) return
-
-    errors.value = {}
-    errorMessage.value = ''
-    if (selectedRequirements.value.reduce((total, requirement) => total + (files.value[requirement.id]?.size ?? 0), 0) > maxTotalSize) {
-        errorMessage.value = 'Attachments must total no more than 6 MB per submission.'
-        return
-    }
-
-    const payload = new FormData()
-    payload.append('franchise_id', franchise.value.id)
-    const submittedRequirements = selectedTypes.value.map(type => type.requirements.filter(requirement => files.value[requirement.id]))
-    selectedTypes.value.forEach((type, typeIndex) => {
-        const prefix = `filings[${typeIndex}]`
-        payload.append(`${prefix}[transaction_type]`, type.value)
-        submittedRequirements[typeIndex].forEach((requirement, index) => {
-            const attachment = `${prefix}[attachments][${index}]`
-            delete fileErrors.value[requirement.id]
-            payload.append(`${attachment}[requirement_id]`, requirement.id)
-            payload.append(`${attachment}[file]`, files.value[requirement.id])
-        })
+        return [...new Set(types.flatMap(value => attachment_requirements[value] ?? []))]
+            .map(key => ({ key, label: attachmentLabel(key) }))
     })
 
-    saving.value = true
-    try {
-        const { data } = await http.post(route('transactions.file'), payload)
-        open.value = false
-        emit('created', data.count)
-    } catch (error) {
-        if (error.response?.status === 422) {
-            errors.value = Object.fromEntries(Object.entries(error.response.data.errors ?? {}).map(([field, messages]) => [field, messages[0]]))
-            submittedRequirements.forEach((requirements, typeIndex) => {
-                requirements.forEach((requirement, index) => {
-                    const field = `filings.${typeIndex}.attachments.${index}`
-                    const message = errors.value[`${field}.file`] ?? errors.value[`${field}.requirement_id`]
-                    if (message) fileErrors.value[requirement.id] = message
-                })
-            })
-            if (errors.value.franchise_id) await goToStep(2)
-            else if (typeErrors.value.length || Object.keys(errors.value).some(field => /^filings\.\d+$/.test(field))) await goToStep(1)
-            errorMessage.value = errors.value.filings ?? 'Check the highlighted fields and try again.'
-        } else if (error.response?.status === 413) {
-            errorMessage.value = 'The upload is too large. Use smaller files and try again.'
-        } else {
-            errorMessage.value = 'Unable to submit the transactions. Please try again.'
-        }
-    } finally {
-        saving.value = false
+    function attachmentLabel(requirement) {
+        return requirement.replaceAll('_', ' ').replace(/\b[a-z]/g, letter => letter.toUpperCase())
     }
-}
+
+    async function loadRenewalDetails() {
+        renewalRequest?.abort()
+        renewalDetails.value = null
+        renewalFields.value = { ttfo_number: '', plate_number: '', mv_file_no: '' }
+        errors.value = Object.fromEntries(Object.entries(errors.value).filter(([field]) => !field.startsWith('filings.0.renewal_details.')))
+        renewalError.value = ''
+        loadingRenewal.value = false
+
+        const franchiseId = renewalFranchiseId.value
+        if (!franchiseId) return
+
+        const request = new AbortController()
+        renewalRequest = request
+        loadingRenewal.value = true
+        try {
+            const { data } = await http.get(route('transactions.renewal-details', franchiseId), { signal: request.signal })
+            if (!request.signal.aborted) renewalDetails.value = data
+        } catch {
+            if (!request.signal.aborted) renewalError.value = 'Unable to load the current renewal details.'
+        } finally {
+            if (!request.signal.aborted) loadingRenewal.value = false
+        }
+    }
+
+    watch(renewalFranchiseId, loadRenewalDetails)
+    onBeforeUnmount(() => renewalRequest?.abort())
+
+    watch(requiredAttachments, requirements => {
+        const keys = new Set(requirements.map(requirement => requirement.key))
+        files.value = files.value.filter(file => keys.has(file.requirementKey))
+    })
+
+    watch(open, async value => {
+        await nextTick()
+        if (value) {
+            step.value = 1
+            franchise.value = props.initialFranchise
+            selectedTypeValue.value = ''
+            files.value = []
+            reportFields.value = {}
+            errors.value = {}
+            errorMessage.value = ''
+            if (!dialog.value.open) dialog.value.showModal()
+            await nextTick()
+            stepPanel.value?.querySelector('select')?.focus()
+        } else {
+            dialog.value.close()
+            typeDialog.value.close()
+        }
+    })
+
+    function close() {
+        if (!saving.value) open.value = false
+    }
+
+    async function goToStep(destination) {
+        const previous = step.value
+        const openingTypeDialog = destination > stepLabels.length
+        if (openingTypeDialog) {
+            const typeValue = selectedType.value?.value
+            if (!typeValue) return
+            reportFields.value[typeValue] ??= { remarks: '' }
+        }
+        step.value = destination
+        await nextTick()
+        if (!open.value) return
+        if (openingTypeDialog) {
+            if (previous <= stepLabels.length) {
+                dialog.value.close()
+                typeDialog.value.showModal()
+            }
+            typePanel.value?.focus()
+        } else {
+            if (previous > stepLabels.length) {
+                typeDialog.value.close()
+                dialog.value.showModal()
+            }
+            stepPanel.value?.focus()
+        }
+    }
+
+    const activeFieldErrors = computed(() => {
+        const prefix = 'filings.0.'
+        return Object.fromEntries(Object.entries(errors.value)
+            .filter(([key]) => key.startsWith(prefix))
+            .map(([key, message]) => [key.slice(prefix.length), message]))
+    })
+
+    async function submit() {
+        if (saving.value || !selectedType.value) return
+        if (step.value === 1 || (step.value === 2 && franchise.value)) {
+            await goToStep(step.value + 1)
+            return
+        }
+        if (!franchise.value || (isRenewal.value && !renewalDetails.value)) return
+        errors.value = {}
+        errorMessage.value = ''
+        const payload = new FormData()
+        payload.append('franchise_id', franchise.value.id)
+        const prefix = 'filings[0]'
+        payload.append(`${prefix}[transaction_type]`, selectedType.value.value)
+        Object.entries(reportFields.value[selectedType.value.value]).forEach(([field, value]) => {
+            payload.append(`${prefix}[${field}]`, value)
+        })
+        if (isRenewal.value && renewalDetails.value.can_edit_missing) {
+            const { ttfo_number, plate_number, mv_file_no } = renewalFields.value
+            const fields = { ttfo_number: ttfo_number.trim(), plate_number: plate_number.trim(), mv_file_no: mv_file_no.trim() }
+
+            for (const [field, value] of Object.entries(fields)) {
+                if (value) payload.append(`${prefix}[renewal_details][${field}]`, value)
+            }
+            if (fields.plate_number || fields.mv_file_no) {
+                payload.append(`${prefix}[renewal_details][vehicle_id]`, renewalDetails.value.vehicles[0].id)
+            }
+        }
+        files.value.forEach(({ document_name, file }, index) => {
+            const attachment = `${prefix}[attachments][${index}]`
+            payload.append(`${attachment}[document_name]`, document_name)
+            payload.append(`${attachment}[file]`, file)
+        })
+
+        saving.value = true
+        try {
+            const { data } = await http.post(route('transactions.file'), payload)
+            open.value = false
+            emit('created', data.count)
+        } catch (error) {
+            if (error.response?.status === 422) {
+                errors.value = Object.fromEntries(Object.entries(error.response.data.errors ?? {}).map(([field, messages]) => [field, messages[0]]))
+                if (errors.value.franchise_id) await goToStep(2)
+                else if (typeError.value) await goToStep(1)
+                errorMessage.value = errors.value.filings ?? 'Check the highlighted fields and try again.'
+            } else if (error.response?.status === 413) {
+                errorMessage.value = 'The upload is too large. Use smaller files and try again.'
+            } else {
+                errorMessage.value = 'Unable to submit the transaction. Please try again.'
+            }
+        } finally {
+            saving.value = false
+        }
+    }
 </script>
 
 <template>
     <Teleport to="body">
-        <dialog ref="dialog" aria-labelledby="transaction-flow-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto p-6" @cancel.prevent="close" @close="open = false">
+        <dialog ref="dialog" aria-labelledby="transaction-flow-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto p-6" @cancel.prevent="close">
             <form class="space-y-4" @submit.prevent="submit">
                 <div class="flex items-center justify-between gap-4">
                     <div>
@@ -174,55 +277,61 @@ async function submit() {
                 <fieldset ref="stepPanel" tabindex="-1" :disabled="saving" class="space-y-3">
                     <legend class="mb-2 text-sm font-semibold text-gray-800">{{ stepLabels[step - 1] }}</legend>
                     <template v-if="step === 1">
-                        <label v-for="type in transactionTypes" :key="type.value" class="flex cursor-pointer items-center gap-3 rounded-lg border border-blue-100 px-3 py-2.5 text-sm hover:bg-blue-50">
-                            <input v-model="selectedCodes" type="checkbox" :value="type.value" class="size-4 accent-[#0D47A1]" />
-                            {{ type.label }}
-                        </label>
-                        <p v-if="!transactionTypes.length" class="text-sm text-gray-600">There are no active transaction types available for filing.</p>
-                        <p v-for="(message, index) in typeErrors" :key="index" role="alert" class="text-sm text-red-600">{{ message }}</p>
+                        <select
+                            v-model="selectedTypeValue"
+                            aria-label="Transaction type"
+                            class="w-full rounded-xl border border-blue-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-2 focus:outline-blue-200 disabled:opacity-60"
+                        >
+                            <option value="" disabled>Select a transaction type</option>
+                            <option v-for="type in transactionTypes" :key="type.value" :value="type.value">{{ type.label }}</option>
+                        </select>
+                        <p v-if="typeError" role="alert" class="text-sm text-red-600">{{ typeError }}</p>
                     </template>
                     <FranchiseSelect v-else-if="step === 2 && open" v-model="franchise" :error="errors.franchise_id" />
-                    <template v-else-if="step === 3">
-                        <div v-for="(type, typeIndex) in selectedTypes" :key="type.value" class="space-y-3 rounded-lg border border-blue-100 p-4">
-                            <h3 class="text-sm font-semibold text-[#0D47A1]">{{ type.label }}</h3>
-                            <p v-if="!type.requirements.length" class="text-sm text-gray-600">No requirements are configured for this type.</p>
-                            <div v-for="requirement in type.requirements" :key="requirement.id" class="space-y-2 border-t border-blue-50 pt-3 text-sm">
-                                <p class="font-medium text-gray-800">{{ requirement.name }}</p>
-                                <p v-if="requirement.description" class="whitespace-pre-line text-gray-600">{{ requirement.description }}</p>
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-blue-200 px-3 py-1.5 text-[#0D47A1] focus-within:ring-2 focus-within:ring-blue-400">
-                                        <Upload aria-hidden="true" class="h-4 w-4" />
-                                        {{ files[requirement.id] ? 'Replace file' : 'Attach file' }}
-                                        <input :aria-label="`Attach ${requirement.name} for ${type.label}`" type="file" accept=".pdf,.jpg,.jpeg,.png" class="sr-only" @change="upload($event, requirement.id)" />
-                                    </label>
-                                    <button type="button" :aria-label="`Scan ${requirement.name} for ${type.label}`" class="inline-flex items-center gap-2 rounded-lg border border-blue-200 px-3 py-1.5 text-[#0D47A1]" @click="startScan(requirement.id)">
-                                        <ScanLine aria-hidden="true" class="h-4 w-4" /> Scan
-                                    </button>
-                                </div>
-                                <div v-if="files[requirement.id]" class="flex items-start justify-between gap-3 text-xs text-gray-600">
-                                    <span class="break-all">{{ files[requirement.id].name }}</span>
-                                    <button type="button" class="text-red-700 underline" :aria-label="`Remove ${requirement.name} for ${type.label}`" @click="remove(requirement.id)">Remove</button>
-                                </div>
-                                <p v-if="fileErrors[requirement.id]" role="alert" class="text-xs text-red-600">
-                                    {{ fileErrors[requirement.id] }}
-                                </p>
-                            </div>
-                            <p v-if="errors[`filings.${typeIndex}.attachments`]" role="alert" class="text-sm text-red-600">{{ errors[`filings.${typeIndex}.attachments`] }}</p>
-                        </div>
-                        <p v-if="selectedRequirements.length" class="text-xs text-gray-500">You can submit with missing attachments. PDF, JPG, or PNG. Up to 5 MB per file and 6 MB per submission.</p>
-                        <p class="text-xs text-gray-500">Each selected type is filed as a pending transaction. Its documents stay with that transaction for review.</p>
-                    </template>
                 </fieldset>
-
                 <div class="flex justify-end gap-3 border-t border-blue-50 pt-4">
-                    <button type="button" :disabled="saving" class="rounded-lg border px-4 py-2 text-sm disabled:opacity-50" @click="close">Cancel</button>
-                    <button v-if="step > 1" type="button" :disabled="saving" class="rounded-lg border px-4 py-2 text-sm disabled:opacity-50" @click="goToStep(step - 1)">Back</button>
-                    <button type="submit" :disabled="!selectedTypes.length || saving || (step > 1 && !franchise)" class="rounded-lg bg-[#2196F3] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0D47A1] disabled:opacity-50">
-                        {{ saving ? 'Saving...' : step < 3 ? 'Next' : selectedTypes.length > 1 ? 'Submit transactions' : 'Submit transaction' }}
-                    </button>
+                    <button type="button" class="admin-page-button" @click="close">Cancel</button>
+                    <button v-if="step === 2" type="button" class="admin-page-button" @click="goToStep(1)">Back</button>
+                    <button type="submit" :disabled="!selectedType || (step === 2 && !franchise)" class="admin-primary-button">Next</button>
                 </div>
             </form>
         </dialog>
-        <ScannerCapture v-model:open="scanOpen" :remaining="1" :queue-error="fileErrors[scannedRequirement]" @scanned="saveScan" />
+        <dialog ref="typeDialog" aria-labelledby="type-filing-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto p-0" @cancel.prevent="close">
+            <form v-if="step === 3 && selectedType" class="space-y-4" @submit.prevent="submit">
+                <header class="admin-panel-header flex items-center justify-between gap-3">
+                    <div>
+                        <h2 id="type-filing-title" class="text-lg font-bold text-[#0D47A1]">{{ selectedType.label }} filing</h2>
+                        <p class="mt-1 text-sm text-slate-600">{{ franchise?.franchise_number }}</p>
+                    </div>
+                    <button type="button" :disabled="saving" aria-label="Close filing" class="rounded-xl p-2 text-slate-500 hover:bg-blue-50" @click="close"><X aria-hidden="true" class="h-5 w-5" /></button>
+                </header>
+                <fieldset ref="typePanel" tabindex="-1" :disabled="saving" class="space-y-4 px-5 sm:px-6">
+                    <p v-if="errorMessage" role="alert" class="rounded-xl bg-red-50 p-3 text-sm text-red-700">{{ errorMessage }}</p>
+                    <template v-if="isRenewal">
+                        <p v-if="loadingRenewal" role="status" class="text-sm text-slate-600">Loading renewal details...</p>
+                        <p v-else-if="renewalError" role="alert" class="text-sm text-red-700">{{ renewalError }}</p>
+                        <RenewalDetails v-else-if="renewalDetails" v-model="renewalFields" :details="renewalDetails" :errors="activeFieldErrors" />
+                        <button v-if="renewalError || Object.keys(activeFieldErrors).some(field => field.startsWith('renewal_details.'))" type="button" class="text-sm font-semibold text-[#0D47A1] underline" @click="loadRenewalDetails">Refresh renewal details</button>
+                    </template>
+                    <ReportFields v-model="reportFields[selectedType.value]" prefix="filing-report" :errors="activeFieldErrors" />
+                    <Attachments
+                        v-if="requiredAttachments.length"
+                        v-model="files"
+                        :show-other-attachments="false"
+                        :requirements="requiredAttachments"
+                        :errors="activeFieldErrors"
+                        :max-name-length="191"
+                        :max-files="attachmentLimits.files"
+                        :max-total-megabytes="attachmentLimits.totalMegabytes"
+                    />
+                </fieldset>
+                <footer class="flex flex-wrap justify-end gap-2 border-t border-blue-100 bg-slate-50 px-5 py-4 sm:px-6">
+                    <button type="button" :disabled="saving" class="admin-page-button" @click="goToStep(step - 1)">Back</button>
+                    <button type="submit" :disabled="saving || (isRenewal && !renewalDetails)" class="admin-primary-button">
+                        {{ saving ? 'Saving...' : 'Submit transaction' }}
+                    </button>
+                </footer>
+            </form>
+        </dialog>
     </Teleport>
 </template>

@@ -1,9 +1,13 @@
 <?php
 
 use App\Models\FranchiseOwnership;
+use App\Models\FranchiseTransaction;
+use App\Models\User;
 use App\Services\RecordReference;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 /*
@@ -50,6 +54,37 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+function legacyTransactionTypeId(string $code): int
+{
+    return DB::table('transaction_types')->where('code', $code)->sole()->id;
+}
+
+function transactionReviewer(): User
+{
+    $reviewer = User::factory()->make(['username' => fake()->unique()->userName()]);
+    $user = User::create($reviewer->only(['name', 'username', 'password']));
+    $user->givePermissionTo(
+        Permission::findOrCreate('view transactions', 'web'),
+        Permission::findOrCreate('process transactions', 'web'),
+    );
+
+    return $user;
+}
+
+function approveTransaction(TestCase $test, FranchiseTransaction $transaction, ?User $finalReviewer = null): User
+{
+    $original = auth()->user();
+    $finalReviewer ??= transactionReviewer();
+    $url = protectedRecordRoute('transactions.status.update', $transaction);
+    $test->actingAs(transactionReviewer())->patchJson($url, ['status' => 'approved'])->assertOk();
+    $test->actingAs($finalReviewer)->patchJson($url, ['status' => 'approved'])->assertOk();
+    if ($original instanceof User) {
+        $test->actingAs($original);
+    }
+
+    return $finalReviewer;
 }
 
 function recordReference(Model $record): string

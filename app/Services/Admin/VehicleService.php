@@ -54,6 +54,24 @@ class VehicleService
         });
     }
 
+    /** @param array{plate_number?: string, mv_file_no?: string} $values */
+    public function fillMissingForRenewal(Franchise $franchise, ?int $vehicleId, array $values, string $field): void
+    {
+        $currentIds = $franchise->vehicleAssignments()->current()->limit(2)->pluck('vehicle_id');
+        if ($vehicleId === null || $currentIds->count() !== 1 || (int) $currentIds->sole() !== $vehicleId) {
+            throw ValidationException::withMessages(["{$field}.vehicle_id" => 'The current vehicle has changed. Refresh the renewal details.']);
+        }
+
+        $vehicle = Vehicle::query()->lockForUpdate()->findOrFail($vehicleId);
+        foreach ($values as $name => $value) {
+            if (filled($vehicle->{$name}) && $vehicle->{$name} !== $value) {
+                throw ValidationException::withMessages(["{$field}.{$name}" => 'This vehicle field is already recorded. Refresh the renewal details.']);
+            }
+        }
+
+        $this->saveVehicle($vehicle, $values, "{$field}.plate_number");
+    }
+
     private function saveVehicle(Vehicle $vehicle, array $data, string $errorField): Vehicle
     {
         try {

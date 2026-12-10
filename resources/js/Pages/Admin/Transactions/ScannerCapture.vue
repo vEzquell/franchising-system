@@ -1,10 +1,11 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
 import { X } from 'lucide-vue-next'
 import { createScanPdf, scanPaperSizes } from './scan-pdf'
 const open = defineModel('open', { type: Boolean, default: false })
-const props = defineProps({ remaining: { type: Number, default: 10 }, queueError: String })
+const props = defineProps({ remaining: { type: Number, default: 10 }, queueError: String, documentName: String })
 const emit = defineEmits(['scanned'])
+const scannerId = useId()
 const dialog = ref(null)
 const reviewHeading = ref(null)
 const scanButton = ref(null)
@@ -166,13 +167,13 @@ onBeforeUnmount(clearScan)
 </script>
 <template>
     <Teleport to="body">
-        <dialog ref="dialog" aria-labelledby="scanner-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto p-6" @cancel.prevent="close" @close="open = false">
-            <div class="mb-4 flex items-center justify-between"><h2 id="scanner-title" class="text-lg font-bold text-[#0D47A1]">Scan documents</h2><button type="button" aria-label="Close scanner" :disabled="scanning || preparing" class="rounded-lg p-2 hover:bg-blue-50 disabled:opacity-50" @click="close"><X class="h-5 w-5" /></button></div>
+        <dialog ref="dialog" :aria-labelledby="`${scannerId}-scanner-title`" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto p-6" @cancel.prevent="close" @close="open = false">
+            <div class="mb-4 flex items-center justify-between"><h2 :id="`${scannerId}-scanner-title`" class="text-lg font-bold text-[#0D47A1]">{{ documentName ? `Scan ${documentName}` : 'Scan documents' }}</h2><button type="button" aria-label="Close scanner" :disabled="scanning || preparing" class="rounded-lg p-2 hover:bg-blue-50 disabled:opacity-50" @click="close"><X class="h-5 w-5" /></button></div>
             <p v-if="queueError" role="alert" class="mb-3 text-sm text-red-600">{{ queueError }}</p>
             <p v-if="loading" role="status" class="text-sm text-gray-500">Finding installed Windows scanners...</p>
             <p v-if="errorMessage" role="alert" class="mb-3 text-sm text-red-600">{{ errorMessage }}</p>
-            <section v-if="pendingScan" class="space-y-3" aria-labelledby="scan-review-title">
-                <h3 id="scan-review-title" ref="reviewHeading" tabindex="-1" class="font-semibold text-[#0D47A1]">Review scan</h3>
+            <section v-if="pendingScan" class="space-y-3" :aria-labelledby="`${scannerId}-scan-review-title`">
+                <h3 :id="`${scannerId}-scan-review-title`" ref="reviewHeading" tabindex="-1" class="font-semibold text-[#0D47A1]">Review scan</h3>
                 <p class="text-sm text-gray-600">Is the scan clear and complete? Use it or retry to scan the document again.</p>
                 <div class="flex min-h-32 items-center justify-center rounded-lg border border-blue-100 bg-slate-50 p-2">
                     <img :src="`data:image/jpeg;base64,${pendingScan.pages[previewPage].data}`" :alt="`Scanned page ${previewPage + 1} of ${pendingScan.pages.length}`" class="max-h-[55dvh] max-w-full object-contain" />
@@ -191,8 +192,8 @@ onBeforeUnmount(clearScan)
                 <div v-if="!connected" class="mb-4 rounded-lg bg-blue-50 p-3 text-sm"><p>On this Windows PC, run this command from the project folder:</p><code class="mt-2 block break-all text-xs">{{ command }}</code><p class="mt-2 text-xs">Keep the bridge running while scanning. Other PCs need their own local bridge.</p></div>
                 <fieldset :disabled="loading || scanning" class="space-y-4">
                     <div>
-                        <label for="scanner-device" class="mb-2 block text-sm">Scanner</label>
-                        <select id="scanner-device" v-model="selected" class="w-full rounded-lg border border-[#90CAF9] px-3 py-2 text-sm">
+                        <label :for="`${scannerId}-scanner-device`" class="mb-2 block text-sm">Scanner</label>
+                        <select :id="`${scannerId}-scanner-device`" v-model="selected" class="w-full rounded-lg border border-[#90CAF9] px-3 py-2 text-sm">
                             <option value="" disabled>Select a scanner</option>
                             <option v-for="device in devices" :key="device.id" :value="device.id">
                                 {{ device.name }} ({{ deviceLabels[device.backend] ?? 'scanner' }}{{ device.sources?.includes('feeder') ? ', feeder available' : '' }})
@@ -200,21 +201,21 @@ onBeforeUnmount(clearScan)
                         </select>
                     </div>
                     <div v-if="availableSources.length">
-                        <label for="scanner-source" class="mb-2 block text-sm">Paper source</label>
-                        <select id="scanner-source" v-model="source" class="w-full rounded-lg border border-[#90CAF9] px-3 py-2 text-sm">
+                        <label :for="`${scannerId}-scanner-source`" class="mb-2 block text-sm">Paper source</label>
+                        <select :id="`${scannerId}-scanner-source`" v-model="source" class="w-full rounded-lg border border-[#90CAF9] px-3 py-2 text-sm">
                             <option v-for="option in availableSources" :key="option" :value="option">{{ sourceLabels[option] }}</option>
                         </select>
                     </div>
                     <div v-if="availableSources.length && availablePaperSizes.length">
-                        <label for="scanner-paper-size" class="mb-2 block text-sm">Paper size</label>
-                        <select id="scanner-paper-size" v-model="paperSize" class="w-full rounded-lg border border-[#90CAF9] px-3 py-2 text-sm">
+                        <label :for="`${scannerId}-scanner-paper-size`" class="mb-2 block text-sm">Paper size</label>
+                        <select :id="`${scannerId}-scanner-paper-size`" v-model="paperSize" class="w-full rounded-lg border border-[#90CAF9] px-3 py-2 text-sm">
                             <option v-for="size in availablePaperSizes" :key="size" :value="size">{{ scanPaperSizes[size].label }}</option>
                         </select>
                     </div>
                     <div v-if="source === 'feeder'">
-                        <label for="scanner-pages" class="mb-2 block text-sm">Number of pages</label>
-                        <input id="scanner-pages" v-model="feederPages" type="number" min="1" :max="maxFeederPages" step="1" required aria-describedby="scanner-pages-help" class="w-full rounded-lg border border-[#90CAF9] px-3 py-2 text-sm" />
-                        <p id="scanner-pages-help" class="mt-2 text-xs text-gray-500">Load only the pages for this document and enter the page count (1–{{ maxFeederPages }}).</p>
+                        <label :for="`${scannerId}-scanner-pages`" class="mb-2 block text-sm">Number of pages</label>
+                        <input :id="`${scannerId}-scanner-pages`" v-model="feederPages" type="number" min="1" :max="maxFeederPages" step="1" required :aria-describedby="`${scannerId}-scanner-pages-help`" class="w-full rounded-lg border border-[#90CAF9] px-3 py-2 text-sm" />
+                        <p :id="`${scannerId}-scanner-pages-help`" class="mt-2 text-xs text-gray-500">Load only the pages for this document and enter the page count (1–{{ maxFeederPages }}).</p>
                     </div>
                     <button type="button" class="text-sm text-[#0D47A1] underline" @click="discover">Refresh scanners</button>
                 </fieldset>

@@ -1,13 +1,11 @@
 <?php
 
 use App\Models\Franchise;
-use App\Models\Requirement;
-use App\Models\TransactionType;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
-use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Permission;
 
 uses(RefreshDatabase::class);
@@ -18,37 +16,25 @@ beforeEach(function () {
     $this->processPermission = Permission::create(['name' => 'process transactions', 'guard_name' => 'web']);
 });
 
-test('transaction processors can manage built-in and general transaction types', function () {
-    $this->get(route('transaction-types.index'))->assertRedirect(route('login'));
-    $this->actingAs($this->staff)->get(route('transaction-types.index'))->assertForbidden();
-    $this->postJson(route('transaction-types.store'), ['name' => 'Duplicate copy', 'is_active' => true])->assertForbidden();
-
+test('the transaction type administration routes are unavailable', function () {
     $this->staff->givePermissionTo($this->processPermission);
-    $this->get(route('transaction-types.index'))->assertInertia(fn (Assert $page) => $page
-        ->component('Admin/TransactionTypes/Index')->has('transactionTypes', 4)->has('builtInCodes', 4));
+    $this->actingAs($this->staff);
 
-    $payload = ['name' => 'Certified copy', 'is_active' => true, 'code' => 'renewal'];
-    $code = $this->postJson(route('transaction-types.store'), $payload)->assertCreated()
-        ->assertJsonPath('transactionType.name', 'Certified copy')->json('transactionType.code');
-    expect($code)->not->toBe('renewal');
-    $this->postJson(route('transaction-types.store'), $payload)->assertUnprocessable()->assertJsonValidationErrors('name');
-    $this->postJson(route('transaction-types.update', $code), ['name' => 'Certified copy', 'is_active' => false])
-        ->assertOk()->assertJsonPath('transactionType.code', $code)->assertJsonPath('transactionType.is_active', false);
+    $this->get('/transaction-types')->assertNotFound();
+    $this->postJson('/transaction-types', ['name' => 'New type', 'is_active' => true])->assertNotFound();
+    $this->postJson('/transaction-types/1', ['name' => 'Renamed', 'is_active' => false])->assertNotFound();
+    $this->deleteJson('/transaction-types/1')->assertNotFound();
+
+    expect(Schema::hasTable('transaction_types'))->toBeFalse();
 });
 
-test('general types support requirements, filing, and approval after deactivation', function () {
+test('transaction creation accepts custom type text and rejects invalid values', function () {
     Storage::fake('local');
     $this->staff->givePermissionTo($this->processPermission);
     $this->actingAs($this->staff);
-    $type = TransactionType::factory()->create(['name' => 'Certified copy']);
-    $franchise = Franchise::create(['franchise_number' => 'F-TYPE', 'date_issued' => '2025-01-10', 'expiration_date' => '2026-01-10']);
-    $this->postJson(route('requirements.store'), ['transaction_type' => $type->code, 'name' => 'Valid ID'])->assertCreated();
-    expect(Requirement::sole()->type->is($type))->toBeTrue();
+    $franchise = Franchise::create(['franchise_number' => 'F-TYPE-0001', 'date_issued' => '2025-01-10', 'expiration_date' => '2026-01-10']);
 
-    $this->getJson(route('transactions.index'))->assertOk()->assertJsonFragment(['value' => $type->code, 'label' => 'Certified copy', 'workflow' => 'general']);
-    $this->getJson(protectedRecordRoute('transactions.options', $franchise))->assertOk()->assertJsonPath('requirements.0.transaction_type', $type->code);
-
-    $payload = ['franchise_id' => recordReference($franchise), 'transaction_type' => $type->code, 'remarks' => 'For filing'];
+    $payload = ['franchise_id' => recordReference($franchise), 'transaction_type' => 'certified_copy', 'remarks' => 'For filing'];
     $this->postJson(route('transactions.store'), [...$payload, 'certificate_issue_date' => '2026-01-01'])
         ->assertUnprocessable()->assertJsonValidationErrors('certificate_issue_date');
     $this->postJson(route('transactions.store'), [...$payload, 'attachments' => [[
@@ -56,17 +42,37 @@ test('general types support requirements, filing, and approval after deactivatio
     ]]])->assertCreated();
     $transaction = $franchise->transactions()->sole();
     Storage::disk('local')->assertExists($transaction->attachments()->sole()->path);
-    expect($transaction->type->is($type))->toBeTrue();
+    expect($transaction->transaction_type)->toBe('certified_copy');
 
-    $this->postJson(route('transaction-types.update', $type), ['name' => 'Certified copy', 'is_active' => false])->assertOk();
-    $this->postJson(route('transactions.store'), $payload)->assertUnprocessable()->assertJsonValidationErrors('transaction_type');
-    $this->getJson(route('transactions.index'))->assertOk()->assertJsonCount(4, 'transactionTypes')
-        ->assertJsonPath('transactions.data.0.type.name', 'Certified copy');
+    foreach (['bad type', 1, str_repeat('a', 25)] as $invalidType) {
+        $this->postJson(route('transactions.store'), [...$payload, 'transaction_type' => $invalidType])
+            ->assertUnprocessable()->assertJsonValidationErrors('transaction_type');
+    }
+    $this->getJson(route('transactions.index'))->assertOk()
+        ->assertJsonMissingPath('transactionTypes')
+        ->assertJsonFragment(['value' => 'certified_copy', 'label' => 'Certified Copy', 'workflow' => 'general'])
+        ->assertJsonPath('transactions.data.0.transaction_type_name', 'Certified Copy');
     $this->getJson(protectedRecordRoute('transactions.show', $transaction))->assertOk()
-        ->assertJsonPath('transaction.type.name', 'Certified copy')->assertJsonPath('transaction.remarks', 'For filing');
+        ->assertJsonPath('transaction.transaction_type_name', 'Certified Copy')->assertJsonPath('transaction.remarks', 'For filing');
 
-    $this->patchJson(protectedRecordRoute('transactions.status.update', $transaction), ['status' => 'approved'])->assertOk();
+    approveTransaction($this, $transaction);
     expect($transaction->fresh()->status)->toBe('approved');
     expect($franchise->fresh()->date_issued->toDateString())->toBe('2025-01-10');
     expect($franchise->fresh()->expiration_date->toDateString())->toBe('2026-01-10');
+});
+
+test('the filing form can submit a new dropdown value and report it', function () {
+    $franchise = Franchise::create(['franchise_number' => 'F-CUSTOM-FILING']);
+    $payload = [
+        'franchise_id' => recordReference($franchise),
+        'filings' => [['transaction_type' => 'extension_request']],
+    ];
+
+    $this->actingAs($this->staff)->postJson(route('transactions.file'), $payload)->assertCreated();
+    $this->assertDatabaseHas('franchise_transactions', [
+        'franchise_id' => $franchise->id,
+        'transaction_type' => 'extension_request',
+    ]);
+    $this->getJson(route('transactions.report.index', ['type' => 'extension_request']))
+        ->assertOk()->assertJsonPath('report.type_label', 'Extension Request')->assertJsonCount(1, 'report.data');
 });

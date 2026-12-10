@@ -161,8 +161,7 @@ test('substitution can register a replacement without changing active assignment
     expect($transaction->substitution->new_vehicle_id)->toBe($transaction->vehicleDetails->vehicle_id);
     expect($this->franchise->vehicleAssignments()->sole()->vehicle_id)->toBe($vehicle->id);
 
-    auth()->user()->givePermissionTo(Permission::create(['name' => 'process transactions', 'guard_name' => 'web']));
-    $this->patchJson(protectedRecordRoute('transactions.status.update', $transaction), ['status' => 'approved'])->assertOk();
+    approveTransaction($this, $transaction);
     expect($this->franchise->fresh()->date_issued->toDateString())->toBe('2026-11-18');
     expect($this->franchise->vehicleAssignments()->where('vehicle_id', $vehicle->id)->sole()->ended_at->toDateString())->toBe('2026-11-17');
     expect($this->franchise->vehicleAssignments()->whereNull('ended_at')->sole()->vehicle_id)->toBe($transaction->substitution->new_vehicle_id);
@@ -197,8 +196,7 @@ test('ownership transfer can replace the vehicle in the same approval', function
     $attachment = $transaction->attachments()->sole();
     expect($attachment->franchise_ownership_id)->toBeNull();
 
-    $this->staff->givePermissionTo(Permission::create(['name' => 'process transactions', 'guard_name' => 'web']));
-    $this->patchJson(protectedRecordRoute('transactions.status.update', $transaction), ['status' => 'approved'])->assertOk();
+    approveTransaction($this, $transaction);
     $ownership = $this->franchise->ownerships()->whereNull('ended_at')->sole();
     expect($ownership->franchise_owner_id)->toBe($incoming->id)
         ->and($attachment->fresh()->franchise_ownership_id)->toBe($ownership->id)

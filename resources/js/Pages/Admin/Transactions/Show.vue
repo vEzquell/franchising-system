@@ -1,10 +1,12 @@
 <script setup>
-import { inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { X } from 'lucide-vue-next'
 import http from '@/lib/http'
+import ReportFields from './ReportFields.vue'
+import TransactionAttachments from './TransactionAttachments.vue'
 const open = defineModel('open', { type: Boolean, default: false })
 const props = defineProps({ transactionId: String })
-const emit = defineEmits(['status-updated'])
+const emit = defineEmits(['status-updated', 'report-fields-updated'])
 const route = inject('route')
 const dialog = ref(null)
 const transaction = ref(null)
@@ -15,7 +17,35 @@ const releasesSticker = ref(false)
 const selectedStatus = ref('')
 const saving = ref(false)
 const statusError = ref('')
-const statusLabels = { under_review: 'Under review', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled' }
+const reviewRestriction = ref('')
+const canEditReportFields = ref(false)
+const editingReport = ref(false)
+const reportFields = ref({})
+const reportErrors = ref({})
+const reportError = ref('')
+const correction = ref(null)
+const canResubmit = ref(false)
+const reason = ref('')
+const flagged = ref([])
+const replacements = ref({})
+const correctionRemarks = ref('')
+const correctionError = ref('')
+const openFlags = computed(() => correction.value?.open ? correction.value.flagged_attachments : [])
+const readyToResubmit = computed(() => openFlags.value.every(id => replacements.value[id]))
+const statusLabels = { under_review: 'Under review', rejected: 'Return for correction', cancelled: 'Cancel' }
+const vehicleFields = [
+    { key: 'make_type', label: 'Make / type' },
+    { key: 'plate_number', label: 'Plate number' },
+    { key: 'mv_file_no', label: 'MV File No.' },
+    { key: 'motor_number', label: 'Motor number' },
+    { key: 'chassis_number', label: 'Chassis number' },
+]
+const vehicle = computed(() => {
+    const details = transaction.value?.vehicle_details
+
+    return details ? { ...details.vehicle, ...details.vehicle_details } : transaction.value?.filing_vehicle
+})
+const approvalLabel = () => transaction.value?.first_approved_at ? 'Give final approval' : 'Record first approval'
 let request
 async function load() {
     request?.abort()
@@ -25,73 +55,192 @@ async function load() {
     errorMessage.value = ''
     nextStatuses.value = []
     selectedStatus.value = ''
+    reason.value = ''
+    flagged.value = []
+    replacements.value = {}
+    correctionError.value = ''
     try {
         const { data } = await http.get(route('transactions.show', props.transactionId), { signal: current.signal })
         if (!current.signal.aborted) {
             transaction.value = data.transaction
             nextStatuses.value = data.next_statuses
             releasesSticker.value = data.releases_sticker
+            reviewRestriction.value = data.review_restriction
+            canEditReportFields.value = data.can_edit_report_fields
+            correction.value = data.correction
+            canResubmit.value = data.can_resubmit_correction
+            correctionRemarks.value = data.transaction.remarks ?? ''
         }
     } catch (error) { if (!current.signal.aborted) errorMessage.value = 'Unable to load transaction.' }
     finally { if (request === current) loading.value = false }
+}
+function editReportFields() {
+    reportFields.value = { remarks: transaction.value.remarks ?? '' }
+    reportErrors.value = {}
+    reportError.value = ''
+    editingReport.value = true
+}
+
+async function saveReportFields() {
+    if (saving.value) return
+    saving.value = true
+    reportErrors.value = {}
+    reportError.value = ''
+    try {
+        const { data } = await http.patch(route('transactions.report-fields.update', props.transactionId), reportFields.value)
+        Object.assign(transaction.value, data.fields)
+        editingReport.value = false
+        emit('report-fields-updated')
+    } catch (error) {
+        if (error.response?.status === 422) {
+            reportErrors.value = Object.fromEntries(Object.entries(error.response.data.errors ?? {}).map(([field, messages]) => [field, messages[0]]))
+        } else {
+            reportError.value = 'Unable to save the report fields.'
+        }
+    } finally {
+        saving.value = false
+    }
 }
 async function updateStatus() {
     if (saving.value || !selectedStatus.value) return
     saving.value = true
     statusError.value = ''
     try {
-        await http.patch(route('transactions.status.update', props.transactionId), { status: selectedStatus.value })
-        emit('status-updated')
+        const payload = { status: selectedStatus.value }
+        if (payload.status === 'rejected') {
+            payload.reason = reason.value.trim()
+            payload.flagged_attachments = flagged.value
+        }
+        const { data } = await http.patch(route('transactions.status.update', props.transactionId), payload)
+        emit('status-updated', data.message)
         await load()
     } catch (error) {
-        statusError.value = error.response?.data?.message ?? 'Unable to update the transaction status.'
+        statusError.value = validationMessage(error, 'Unable to update the transaction status.')
     } finally {
         saving.value = false
     }
 }
+function validationMessage(error, fallback) {
+    return Object.values(error.response?.data?.errors ?? {})[0]?.[0] ?? error.response?.data?.message ?? fallback
+}
+async function resubmit() {
+    if (saving.value || !readyToResubmit.value) return
+    saving.value = true
+    correctionError.value = ''
+    const payload = new FormData()
+    payload.append('correction_id', correction.value.id)
+    payload.append('remarks', correctionRemarks.value)
+    openFlags.value.forEach((id, index) => {
+        payload.append(`attachments[${index}][id]`, id)
+        payload.append(`attachments[${index}][file]`, replacements.value[id])
+    })
+    try {
+        const { data } = await http.post(route('transactions.corrections.resubmit', props.transactionId), payload)
+        emit('status-updated', data.message)
+        await load()
+    } catch (error) {
+        correctionError.value = validationMessage(error, 'Unable to resubmit the transaction.')
+    } finally {
+        saving.value = false
+    }
+}
+watch(selectedStatus, () => { statusError.value = '' })
 watch(open, async value => {
     await nextTick()
-    if (value) { transaction.value = null; statusError.value = ''; dialog.value.showModal(); load() }
+    if (value) { transaction.value = null; statusError.value = ''; editingReport.value = false; dialog.value.showModal(); load() }
     else { request?.abort(); dialog.value.close() }
 })
 onBeforeUnmount(() => request?.abort())
 </script>
 <template>
     <Teleport to="body">
-        <dialog ref="dialog" aria-labelledby="transaction-details-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto p-6" @cancel.prevent="!saving && (open = false)" @close="open = false">
-            <div class="mb-4 flex items-center justify-between"><h2 id="transaction-details-title" class="text-lg font-bold text-[#0D47A1]">Transaction details</h2><button type="button" :disabled="saving" aria-label="Close transaction details" class="rounded-lg p-2 hover:bg-blue-50" @click="open = false"><X class="h-5 w-5" /></button></div>
-            <p v-if="loading" role="status">Loading...</p><p v-if="errorMessage" role="alert" class="text-sm text-red-600">{{ errorMessage }} <button type="button" class="underline" @click="load">Retry</button></p>
-            <div v-if="transaction" class="space-y-4 text-sm">
-                <p><strong>Franchise:</strong> {{ transaction.franchise?.franchise_number }}</p><p><strong>Type:</strong> {{ transaction.type?.name ?? transaction.transaction_type }}</p><p class="capitalize"><strong>Status:</strong> {{ transaction.status.replaceAll('_', ' ') }}</p>
-                <p><strong>Created by:</strong> {{ transaction.creator?.name ?? 'Unknown' }}</p>
-                <p><strong>Processed by:</strong> {{ transaction.processor?.name ?? '—' }}</p>
-                <p><strong>Approved by:</strong> {{ transaction.approver?.name ?? (transaction.status === 'approved' ? 'Unknown' : '—') }}</p>
-                <p v-if="transaction.remarks" class="whitespace-pre-line break-words"><strong>Remarks:</strong> {{ transaction.remarks }}</p>
-                <p v-if="transaction.certificate_issue_date"><strong>Requested certificate issue date</strong> {{ transaction.certificate_issue_date }}</p>
-                <form v-if="nextStatuses.length" class="space-y-2 rounded-lg border border-blue-100 p-3" @submit.prevent="updateStatus">
-                    <label for="next-transaction-status" class="block font-semibold">Change status</label>
-                    <div class="flex flex-wrap gap-2">
-                        <select id="next-transaction-status" v-model="selectedStatus" :disabled="saving" class="rounded-lg border border-[#90CAF9] px-3 py-2">
-                            <option value="" disabled>Select a status</option>
-                            <option v-for="status in nextStatuses" :key="status" :value="status">{{ statusLabels[status] }}</option>
-                        </select>
-                        <button type="submit" :disabled="saving || !selectedStatus" class="rounded-lg bg-[#0D47A1] px-3 py-2 font-semibold text-white disabled:opacity-50">{{ saving ? 'Saving...' : 'Update status' }}</button>
-                    </div>
-                    <p v-if="selectedStatus === 'approved' && releasesSticker" class="text-gray-600">
-                        Approval records the sticker release for the current year.
-                    </p>
-                    <p v-else-if="selectedStatus === 'approved' && !transaction.requirements_only" class="text-gray-600">
-                        Approval updates the franchise certificate dates.
-                        <template v-if="transaction.amendment?.transfer">The ownership transfer<template v-if="transaction.substitution"> and vehicle replacement</template> will take effect on the transfer date.</template>
-                    </p>
-                    <p v-if="statusError" role="alert" class="text-red-600">{{ statusError }}</p>
-                </form>
-                <div v-if="transaction.vehicle_details"><h3 class="font-semibold">Requested vehicle details</h3><dl class="mt-2 space-y-2"><div v-for="(value, key) in transaction.vehicle_details.vehicle_details" :key="key"><dt class="capitalize text-gray-500">{{ key.replaceAll('_', ' ') }}</dt><dd>{{ value || 'Not set' }}</dd></div></dl></div>
-                <div v-if="transaction.renewal"><h3 class="font-semibold">Renewal</h3><p>Previous expiration: {{ transaction.renewal.previous_expiration_date?.slice(0, 10) }}</p><p>Requested expiration: {{ transaction.renewal.new_expiration_date?.slice(0, 10) }}</p></div>
-                <div v-if="transaction.substitution"><h3 class="font-semibold">Substitution</h3><p>Previous vehicle: {{ transaction.substitution.previous_vehicle?.plate_number || 'No plate recorded' }}</p><p>Replacement: {{ transaction.substitution.new_vehicle?.plate_number || 'No plate recorded' }}</p><p>{{ transaction.substitution.reason }}</p></div>
-                <div v-if="transaction.amendment"><h3 class="font-semibold">Amendment</h3><p>{{ transaction.amendment.reason }}</p><p v-for="change in transaction.amendment.changes" :key="change.id">{{ change.field_name }}: {{ change.old_value || 'Not set' }} ? {{ change.new_value }}</p></div>
-                <div><h3 class="mb-2 font-semibold">Attachments</h3><ul class="space-y-2"><li v-for="attachment in transaction.attachments" :key="attachment.id"><a :href="route('transactions.attachments.download', [transaction.id, attachment.id])" class="text-[#0D47A1] underline">{{ attachment.document_type }}: {{ attachment.document_name || attachment.original_name }}</a></li></ul><p v-if="!transaction.attachments.length" class="text-gray-500">No attachments.</p></div>
-            </div>
+        <dialog ref="dialog" aria-labelledby="transaction-details-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-7xl overflow-y-auto p-0" :class="transaction?.attachments.length ? 'md:open:flex md:h-[calc(100dvh-2rem)] md:flex-col md:overflow-hidden' : ''" @cancel.prevent="!saving && (open = false)" @close="open = false">
+            <div class="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-3 border-b border-blue-100 bg-white px-5 py-3 sm:px-6"><h2 id="transaction-details-title" class="text-lg font-bold text-[#0D47A1]">{{ transaction?.transaction_type_name ? `${transaction.transaction_type_name} details` : 'Transaction details' }}</h2><button type="button" :disabled="saving" aria-label="Close transaction details" class="rounded-lg p-2 hover:bg-blue-50" @click="open = false"><X aria-hidden="true" class="h-5 w-5" /></button></div>
+            <p v-if="loading" role="status" class="px-5 py-3 text-sm text-slate-600">Loading...</p><p v-if="errorMessage" role="alert" class="px-5 py-3 text-sm text-red-600">{{ errorMessage }} <button type="button" class="underline" @click="load">Retry</button></p>
+            <TransactionAttachments v-if="open && transaction" :key="`${transactionId}:${correction?.open ?? false}`"
+                v-model:flagged="flagged" v-model:replacements="replacements" :transaction-id="transactionId" :attachments="transaction.attachments"
+                :selecting-corrections="selectedStatus === 'rejected'" :flagged-attachments="openFlags" :can-resubmit="canResubmit" :saving="saving">
+                    <dl class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2">
+                        <dt class="font-semibold text-slate-600">Franchise</dt><dd class="break-words">{{ transaction.franchise?.franchise_number ?? 'Not assigned' }}</dd>
+                        <dt class="font-semibold text-slate-600">TTFO No.</dt><dd class="break-words">{{ transaction.franchise?.ttfo_number || 'Not recorded' }}</dd>
+                        <dt class="font-semibold text-slate-600">Type</dt><dd class="break-words">{{ transaction.transaction_type_name ?? 'Unknown type' }}</dd>
+                        <dt class="font-semibold text-slate-600">Status</dt><dd class="capitalize">{{ correction?.open ? 'Needs correction' : transaction.status === 'under_review' && transaction.first_approved_at ? 'Awaiting second approval' : transaction.status.replaceAll('_', ' ') }}</dd>
+                        <dt class="font-semibold text-slate-600">Created by</dt><dd class="break-words">{{ transaction.creator?.name ?? 'Unknown' }}</dd>
+                        <dt class="font-semibold text-slate-600">Processed by</dt><dd class="break-words">{{ transaction.processor?.name ?? '—' }}</dd>
+                        <template v-if="transaction.first_approved_at">
+                            <dt class="font-semibold text-slate-600">First approval</dt><dd class="break-words">{{ transaction.first_approver?.name ?? 'Unknown' }}</dd>
+                        </template>
+                        <dt class="font-semibold text-slate-600">Approved by</dt><dd class="break-words">{{ transaction.approver?.name ?? (transaction.status === 'approved' ? 'Unknown' : '—') }}</dd>
+                    </dl>
+                    <section class="space-y-2 rounded-xl border border-blue-100 p-4">
+                        <h3 class="font-semibold text-slate-800">{{ transaction.vehicle_details ? 'Requested vehicle details' : 'Vehicle at filing' }}</h3>
+                        <dl v-if="vehicle" class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2">
+                            <template v-for="field in vehicleFields" :key="field.key">
+                                <dt class="font-medium text-slate-600">{{ field.label }}</dt>
+                                <dd class="break-words">{{ vehicle[field.key] || 'Not recorded' }}</dd>
+                            </template>
+                        </dl>
+                        <p v-else class="text-slate-600">No vehicle recorded for this filing.</p>
+                    </section>
+                    <section v-if="correction" class="space-y-2 rounded-xl border p-4" :class="correction.open ? 'border-red-200 bg-red-50' : 'border-slate-200 bg-slate-50'">
+                        <h3 class="font-semibold" :class="correction.open ? 'text-red-800' : 'text-slate-800'">{{ correction.open ? 'Needs correction' : 'Previous correction' }}</h3>
+                        <p class="text-slate-700">Returned by {{ correction.reviewer || 'Former staff member' }} · {{ new Date(correction.created_at).toLocaleString() }}</p>
+                        <p class="whitespace-pre-wrap break-words text-slate-900">{{ correction.reason }}</p>
+                        <form v-if="canResubmit" class="space-y-2" @submit.prevent="resubmit">
+                            <p v-if="openFlags.length" class="text-red-800">Replace each attachment marked “Rescan requested” below.</p>
+                            <label for="correction-remarks" class="block font-semibold">Remarks</label>
+                            <textarea id="correction-remarks" v-model="correctionRemarks" rows="2" maxlength="5000" :disabled="saving" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"></textarea>
+                            <p v-if="correctionError" role="alert" class="text-red-700">{{ correctionError }}</p>
+                            <button type="submit" :disabled="saving || !readyToResubmit" class="admin-primary-button">{{ saving ? 'Resubmitting...' : 'Resubmit for review' }}</button>
+                        </form>
+                    </section>
+                    <section class="space-y-3 rounded-xl border border-blue-100 bg-slate-50 p-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-semibold text-slate-800">Report fields</h3>
+                            <button v-if="canEditReportFields && !editingReport" type="button" :disabled="saving" class="admin-page-button" @click="editReportFields">Edit report fields</button>
+                        </div>
+                        <form v-if="editingReport" class="space-y-3" @submit.prevent="saveReportFields">
+                            <fieldset :disabled="saving"><ReportFields v-model="reportFields" prefix="transaction-report" :errors="reportErrors" /></fieldset>
+                            <p v-if="reportError" role="alert" class="text-sm text-red-700">{{ reportError }}</p>
+                            <div class="flex flex-wrap justify-end gap-2">
+                                <button type="button" :disabled="saving" class="admin-page-button" @click="editingReport = false">Cancel</button>
+                                <button type="submit" :disabled="saving" class="admin-primary-button">{{ saving ? 'Saving...' : 'Save report fields' }}</button>
+                            </div>
+                        </form>
+                        <dl v-else class="grid gap-3 sm:grid-cols-2">
+                            <div class="sm:col-span-2"><dt class="text-xs font-medium text-slate-500">Remarks</dt><dd class="mt-1 whitespace-pre-line break-words">{{ transaction.remarks || 'Not recorded' }}</dd></div>
+                        </dl>
+                    </section>
+                    <p v-if="transaction.certificate_issue_date"><strong>Requested certificate issue date</strong> {{ transaction.certificate_issue_date }}</p>
+                    <form v-if="nextStatuses.length" class="space-y-2 rounded-lg border border-blue-100 p-3" @submit.prevent="updateStatus">
+                        <label for="next-transaction-status" class="block font-semibold">Change status</label>
+                        <div class="flex flex-wrap gap-2">
+                            <select id="next-transaction-status" v-model="selectedStatus" :disabled="saving" class="rounded-lg border border-[#90CAF9] px-3 py-2">
+                                <option value="" disabled>Select a status</option>
+                                <option v-for="status in nextStatuses" :key="status" :value="status">{{ status === 'approved' ? approvalLabel() : statusLabels[status] }}</option>
+                            </select>
+                            <button type="submit" :disabled="saving || !selectedStatus || (selectedStatus === 'rejected' && !reason.trim())" class="rounded-lg bg-[#0D47A1] px-3 py-2 font-semibold text-white disabled:opacity-50">{{ saving ? 'Saving...' : selectedStatus === 'approved' ? approvalLabel() : selectedStatus === 'rejected' ? statusLabels.rejected : 'Update status' }}</button>
+                        </div>
+                        <div v-if="selectedStatus === 'rejected'" class="space-y-1.5">
+                            <label for="transaction-correction-reason" class="block font-semibold">What needs correcting?</label>
+                            <textarea id="transaction-correction-reason" v-model="reason" rows="3" required maxlength="5000" :disabled="saving" placeholder="For example, the franchise certificate is blurry. Please scan it again." class="w-full rounded-lg border border-red-200 px-3 py-2"></textarea>
+                            <p v-if="transaction.attachments.length" class="text-slate-600">Select the documents that need rescanning in the attachments list below.</p>
+                        </div>
+                        <p v-if="reviewRestriction" class="text-gray-600">{{ reviewRestriction }}</p>
+                        <p v-if="selectedStatus === 'approved' && !transaction.first_approved_at" class="text-gray-600">A second staff account must complete the review.</p>
+                        <p v-else-if="selectedStatus === 'approved' && releasesSticker" class="text-gray-600">
+                            Approval records the sticker release for the current year.
+                        </p>
+                        <p v-else-if="selectedStatus === 'approved' && !transaction.requirements_only" class="text-gray-600">
+                            Approval updates the franchise certificate dates.
+                            <template v-if="transaction.amendment?.transfer">The ownership transfer<template v-if="transaction.substitution"> and vehicle replacement</template> will take effect on the transfer date.</template>
+                        </p>
+                        <p v-if="statusError" role="alert" class="text-red-600">{{ statusError }}</p>
+                    </form>
+                    <div v-if="transaction.renewal"><h3 class="font-semibold">Renewal</h3><p>Previous expiration: {{ transaction.renewal.previous_expiration_date?.slice(0, 10) }}</p><p>Requested expiration: {{ transaction.renewal.new_expiration_date?.slice(0, 10) }}</p></div>
+                    <div v-if="transaction.substitution"><h3 class="font-semibold">Substitution</h3><p>Previous vehicle: {{ transaction.substitution.previous_vehicle?.plate_number || 'No plate recorded' }}</p><p>Replacement: {{ transaction.substitution.new_vehicle?.plate_number || 'No plate recorded' }}</p><p>{{ transaction.substitution.reason }}</p></div>
+                    <div v-if="transaction.amendment"><h3 class="font-semibold">Amendment</h3><p>{{ transaction.amendment.reason }}</p><p v-for="change in transaction.amendment.changes" :key="change.id">{{ change.field_name }}: {{ change.old_value || 'Not set' }} ? {{ change.new_value }}</p></div>
+            </TransactionAttachments>
         </dialog>
     </Teleport>
 </template>

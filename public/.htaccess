@@ -1,5 +1,7 @@
 <IfModule php_module>
     php_value upload_max_filesize 5M
+    php_value max_file_uploads 32
+    php_value post_max_size 32M
 </IfModule>
 
 <IfModule mod_rewrite.c>

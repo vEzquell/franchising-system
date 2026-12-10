@@ -1,7 +1,12 @@
-export function formatOwnerName(owner) {
-    const middleName = owner?.middle_name?.trimStart().replace(/[.\s]+$/, '')
+function withTrailingPeriod(value) {
+    const namePart = value?.trimStart().replace(/[.\s]+$/, '')
 
-    return [owner?.first_name, middleName ? `${middleName}.` : null, owner?.last_name, owner?.suffix]
+    return namePart ? `${namePart}.` : null
+}
+
+export function formatOwnerName(owner) {
+    return [owner?.first_name, withTrailingPeriod(owner?.middle_name), owner?.last_name, withTrailingPeriod(owner?.suffix)]
         .filter(Boolean)
         .join(' ')
+        .toUpperCase()
 }
