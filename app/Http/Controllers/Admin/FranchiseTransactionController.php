@@ -11,6 +11,7 @@ use App\Models\Franchise;
 use App\Models\FranchiseOwner;
 use App\Models\FranchiseOwnership;
 use App\Models\FranchiseTransaction;
+use App\Models\Liner;
 use App\Models\Vehicle;
 use App\Services\Admin\FranchiseServices;
 use App\Services\Admin\FranchiseTransactionService;
@@ -48,14 +49,28 @@ class FranchiseTransactionController extends Controller
             'amendment.changes', 'amendment.transfer',
         ])->findOrFail($transaction->id);
 
-        $currentOwners = $transaction->franchise === null ? [] : $franchises->currentOwnerships(
-            $transaction->franchise,
+        $canProcess = $reviewer->can('process transactions');
+        $correction = $corrections->latest($transaction, $this->references);
+        $canResubmit = $transaction->status === 'rejected' && ($correction['open'] ?? false) && $transaction->created_by === $reviewer->id;
+        $franchise = $transaction->franchise;
+        $canEditFranchise = $canResubmit && $franchise !== null && $reviewer->can('view franchise');
+        $currentOwners = $franchise === null ? [] : $franchises->currentOwnerships(
+            $franchise,
             showContacts: $showOwnerContacts,
             showDocuments: false,
             showTransactionDocuments: false,
-        )->pluck('owner')->filter()->values()->map($this->references->serialize(...))->all();
-        $canProcess = $reviewer->can('process transactions');
-        $correction = $corrections->latest($transaction, $this->references);
+        )->filter(fn (FranchiseOwnership $ownership): bool => $ownership->owner !== null)
+            ->map(fn (FranchiseOwnership $ownership): array => [
+                ...$this->references->serialize($ownership->owner),
+                ...($canEditFranchise && $showOwnerContacts ? ['edit_id' => $ownership->id, 'started_at' => $ownership->started_at->toDateString()] : []),
+            ])->values()->all();
+        $filingVehicle = $transaction->filingVehicle;
+        $canEditFilingVehicle = $canEditFranchise && $filingVehicle !== null
+            && $franchise->vehicleAssignments()->current()->where('vehicle_id', $filingVehicle->id)->exists();
+        $transfer = $transaction->transfer_details;
+        if ($transfer !== null && ! ($showOwnerContacts || $canProcess || $transaction->created_by === $reviewer->id)) {
+            $transfer['new_owner'] = Arr::except($transfer['new_owner'], ['address', 'contact_number']);
+        }
 
         return response()->json([
             'transaction' => [
@@ -63,6 +78,7 @@ class FranchiseTransactionController extends Controller
                 'current_owners' => $currentOwners,
                 'substitution_details' => $transaction->substitution_details === null
                     ? null : Arr::only($transaction->substitution_details, ['previous_vehicle', 'new_vehicle']),
+                'transfer_details' => $transfer === null ? null : Arr::only($transfer, ['new_owner', 'liner', 'conveyance']),
             ],
             'releases_sticker' => $transaction->releasesSticker(),
             'next_statuses' => $canProcess ? $transaction->nextStatuses($reviewer) : [],
@@ -70,7 +86,20 @@ class FranchiseTransactionController extends Controller
             'review_restriction' => $canProcess && $transaction->nextStatuses() !== [] ? $transaction->reviewRestriction($reviewer) : null,
             'can_edit_report_fields' => $canProcess,
             'correction' => $correction,
-            'can_resubmit_correction' => $transaction->status === 'rejected' && ($correction['open'] ?? false) && $transaction->created_by === $reviewer->id,
+            'can_resubmit_correction' => $canResubmit,
+            'correction_attachment_limits' => $canResubmit ? [
+                'files' => FileFranchiseTransactionsRequest::MAX_ATTACHMENTS,
+                'totalMegabytes' => FileFranchiseTransactionsRequest::MAX_TOTAL_ATTACHMENT_MEGABYTES,
+            ] : null,
+            'correction_editors' => $canResubmit ? [
+                'franchise_status' => $canEditFranchise ? $franchise->recorded_status : null,
+                'vehicle_id' => $canEditFilingVehicle ? $filingVehicle->id : null,
+                ...($transfer !== null ? [
+                    'transfer_liner_id' => isset($transfer['liner_id']) ? $this->references->encrypt('liners', $transfer['liner_id']) : null,
+                    'current_liner' => $franchise?->liner?->only(['name', 'route']),
+                    'liners' => $this->linerOptions(),
+                ] : []),
+            ] : null,
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -207,10 +236,16 @@ class FranchiseTransactionController extends Controller
             'attachments.*' => ['required', 'array:id,file'],
             'attachments.*.id' => ['required', 'string', 'max:512', 'distinct'],
             'attachments.*.file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+            'new_attachments' => ['sometimes', 'array', 'list', 'max:'.FileFranchiseTransactionsRequest::MAX_ATTACHMENTS],
+            'new_attachments.*' => ['required', 'array:document_name,file'],
+            'new_attachments.*.document_name' => ['required', 'string', 'max:191'],
+            'new_attachments.*.file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+            ...$this->correctionDetailRules(),
         ]);
         $correctionId = $this->references->validatedId('transaction_corrections', $data['correction_id'], 'correction_id');
         $replacements = [];
         $totalSize = 0;
+        $additions = $data['new_attachments'] ?? [];
 
         foreach ($data['attachments'] ?? [] as $attachment) {
             $id = $this->references->validatedId('attachments', $attachment['id'], 'attachments');
@@ -222,13 +257,48 @@ class FranchiseTransactionController extends Controller
             $totalSize += $attachment['file']->getSize();
         }
 
+        if (count($replacements) + count($additions) > FileFranchiseTransactionsRequest::MAX_ATTACHMENTS) {
+            throw ValidationException::withMessages(['new_attachments' => 'You can submit up to '.FileFranchiseTransactionsRequest::MAX_ATTACHMENTS.' attachments at once.']);
+        }
+        foreach ($additions as $attachment) {
+            $totalSize += $attachment['file']->getSize();
+        }
         if ($totalSize > FileFranchiseTransactionsRequest::MAX_TOTAL_ATTACHMENT_MEGABYTES * 1024 * 1024) {
             throw ValidationException::withMessages(['attachments' => 'Attachments must total no more than '.FileFranchiseTransactionsRequest::MAX_TOTAL_ATTACHMENT_MEGABYTES.' MB.']);
         }
 
-        $corrections->resubmit($transaction, $request->user(), $correctionId, $replacements, $data['remarks']);
+        $corrections->resubmit($transaction, $request->user(), $correctionId, $replacements, $data['remarks'], $data['details'] ?? [], $additions);
 
         return response()->json(['message' => 'Transaction resubmitted for review.']);
+    }
+
+    /** @return array<string, list<string>> */
+    private function correctionDetailRules(): array
+    {
+        $rules = [
+            'details' => ['sometimes', 'array:transfer,substitution,vehicle,renewal,certificate_issue_date'],
+            'details.transfer' => ['sometimes', 'array:first_name,middle_name,last_name,address,contact_number,liner_id,conveyance'],
+            'details.transfer.first_name' => ['sometimes', 'required', 'string', 'max:50'],
+            'details.transfer.middle_name' => ['nullable', 'string', 'max:50'],
+            'details.transfer.last_name' => ['sometimes', 'required', 'string', 'max:50'],
+            'details.transfer.address' => ['nullable', 'string', 'max:255'],
+            'details.transfer.contact_number' => ['nullable', 'string', 'max:20'],
+            'details.transfer.liner_id' => ['nullable', 'string', 'max:512'],
+            'details.transfer.conveyance' => ['nullable', 'string', 'max:191'],
+            'details.substitution' => ['sometimes', 'array:make_type,plate_number,mv_file_no,motor_number,chassis_number,conveyance'],
+            'details.substitution.conveyance' => ['nullable', 'string', 'max:191'],
+            'details.vehicle' => ['sometimes', 'array:make_type,plate_number,mv_file_no,motor_number,chassis_number'],
+            'details.renewal' => ['sometimes', 'array:renewal_date,new_expiration_date'],
+            'details.renewal.renewal_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
+            'details.renewal.new_expiration_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
+            'details.certificate_issue_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
+        ];
+        foreach (['make_type' => 50, 'plate_number' => 20, 'mv_file_no' => 50, 'motor_number' => 100, 'chassis_number' => 100] as $field => $length) {
+            $rules["details.vehicle.{$field}"] = ['sometimes', $field === 'make_type' ? 'required' : 'nullable', 'string', "max:{$length}"];
+            $rules["details.substitution.{$field}"] = ['sometimes', $field === 'mv_file_no' ? 'nullable' : 'required', 'string', "max:{$length}"];
+        }
+
+        return $rules;
     }
 
     public function download(FranchiseTransaction $transaction, Attachment $attachment): StreamedResponse
@@ -331,8 +401,19 @@ class FranchiseTransactionController extends Controller
             'owners' => $owners,
             'current_ownerships' => $canEditOwner ? $ownerships->map(fn (FranchiseOwnership $ownership): array => $ownership->only(['id', 'started_at', 'owner'])) : [],
             'vehicles' => $vehicles,
+            ...($request->boolean('include_transfer') ? [
+                'current_liner' => $franchise->liner?->only(['name', 'route']),
+                'liners' => $this->linerOptions(),
+            ] : []),
             'can_edit_missing' => $canEditFranchise,
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    /** @return list<array{id: string, name: string, route: string}> */
+    private function linerOptions(): array
+    {
+        return Liner::query()->orderBy('name')->orderBy('route')->get(['id', 'name', 'route'])
+            ->map($this->references->serialize(...))->all();
     }
 
     public function storeSelected(StoreFranchiseTransactionRequest $request, FranchiseTransactionService $service): JsonResponse

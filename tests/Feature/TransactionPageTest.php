@@ -3,6 +3,7 @@
 use App\Models\Franchise;
 use App\Models\FranchiseOwner;
 use App\Models\FranchiseTransaction;
+use App\Models\Liner;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Services\Admin\FranchiseTransactionService;
@@ -562,6 +563,10 @@ test('an independent reviewer can reject a transaction after its first approval'
 test('a returned filing tells its filer which scan to replace and starts review again', function () {
     Storage::fake('local');
     $franchise = Franchise::create(['franchise_number' => 'SC-CORRECTIONS']);
+    $owner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
+    $ownership = $owner->ownerships()->create(['franchise_id' => $franchise->id, 'started_at' => today()->subYear()]);
+    $vehicle = Vehicle::create(['make_type' => 'YAMAHA', 'plate_number' => 'OLD 123']);
+    $franchise->vehicleAssignments()->create(['vehicle_id' => $vehicle->id, 'started_at' => today()->subYear()]);
     $this->actingAs($this->staff)->post(route('transactions.file'), [
         'franchise_id' => recordReference($franchise),
         'filings' => [
@@ -603,12 +608,39 @@ test('a returned filing tells its filer which scan to replace and starts review 
 
     $this->getJson($correctionsUrl)->assertOk()
         ->assertJsonPath('myCorrectionsCount', 0)->assertJsonPath('transactions.total', 0);
+    $this->getJson($detailsUrl)->assertOk()->assertJsonPath('correction_editors', null);
+    $this->actingAs($this->staff)->getJson($detailsUrl)->assertOk()
+        ->assertJsonPath('correction_editors.vehicle_id', null)
+        ->assertJsonMissingPath('transaction.current_owners.0.edit_id');
+    $this->staff->givePermissionTo(
+        Permission::findOrCreate('view franchise', 'web'),
+        Permission::findOrCreate('view owners', 'web'),
+    );
     $details = $this->actingAs($this->staff)->getJson($detailsUrl)->assertOk()
         ->assertJsonPath('can_resubmit_correction', true)
+        ->assertJsonPath('correction_editors.vehicle_id', $vehicle->id)
+        ->assertJsonPath('transaction.current_owners.0.edit_id', $ownership->id)
         ->assertJsonPath('correction.open', true)
         ->assertJsonPath('correction.reason', $reason)
         ->assertJsonPath('correction.reviewer', $reviewer->name)
         ->assertJsonPath('correction.flagged_attachments.0', referenceMatches($certificate));
+    $this->patchJson(protectedRecordRoute('franchise.details.update', $franchise), [
+        'franchise_number' => $franchise->franchise_number,
+        'ttfo_number' => '26-2698',
+        'status' => $details->json('correction_editors.franchise_status'),
+    ])->assertOk()->assertJsonPath('record.ttfo_number', '26-2698');
+    $this->patchJson(protectedRecordRoute('franchise.details.owner.update', [$franchise, $ownership->id]), [
+        'first_name' => $owner->first_name,
+        'last_name' => $owner->last_name,
+        'started_at' => $ownership->started_at->toDateString(),
+        'contact_number' => '09123456789',
+    ])->assertOk()->assertJsonPath('record.owner.contact_number', '09123456789');
+    $this->patchJson(protectedRecordRoute('franchise.details.vehicle.update', [$franchise, $vehicle->id]), [
+        'make_type' => 'YAMAHA', 'plate_number' => 'NEW 456',
+    ])->assertOk()->assertJsonPath('record.plate_number', 'NEW 456');
+    $this->getJson($detailsUrl)->assertOk()
+        ->assertJsonPath('transaction.filing_vehicle.plate_number', 'NEW 456')
+        ->assertJsonPath('correction.open', true);
 
     $this->getJson($correctionsUrl)->assertOk()
         ->assertJsonPath('myCorrectionsCount', 1)
@@ -624,9 +656,14 @@ test('a returned filing tells its filer which scan to replace and starts review 
         ['id' => recordReference($orCr), 'file' => UploadedFile::fake()->create('wrong.pdf', 8, 'application/pdf')],
     ]], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('attachments');
 
-    $this->post($resubmitUrl, $payload + ['attachments' => [
-        ['id' => $details->json('correction.flagged_attachments.0'), 'file' => UploadedFile::fake()->create('clear.pdf', 8, 'application/pdf')],
-    ]], ['Accept' => 'application/json'])->assertOk();
+    $this->post($resubmitUrl, $payload + [
+        'attachments' => [
+            ['id' => $details->json('correction.flagged_attachments.0'), 'file' => UploadedFile::fake()->create('clear.pdf', 8, 'application/pdf')],
+        ],
+        'new_attachments' => [
+            ['document_name' => 'Cedula', 'file' => UploadedFile::fake()->create('cedula.pdf', 8, 'application/pdf')],
+        ],
+    ], ['Accept' => 'application/json'])->assertOk();
 
     $transaction->refresh();
     expect($transaction->status)->toBe('pending')
@@ -639,14 +676,113 @@ test('a returned filing tells its filer which scan to replace and starts review 
         ->and($replacement->document_name)->toBe('Franchise Certificate')
         ->and($orCr->fresh()->path)->toBe($orCr->path);
     Storage::disk('local')->assertExists([$replacement->path, $orCr->path]);
+    Storage::disk('local')->assertExists($transaction->attachments()->where('document_name', 'Cedula')->sole()->path);
     $this->getJson($correctionsUrl)->assertOk()->assertJsonPath('myCorrectionsCount', 0);
     $this->getJson($detailsUrl)->assertOk()
         ->assertJsonPath('can_resubmit_correction', false)
+        ->assertJsonPath('correction_editors', null)
         ->assertJsonPath('correction.open', false)
         ->assertJsonPath('correction.reviewer', $reviewer->name);
     $this->postJson($resubmitUrl, $payload)->assertUnprocessable()->assertJsonValidationErrors('correction_id');
     $this->actingAs($firstReviewer)->patchJson($statusUrl, ['status' => 'approved'])->assertOk();
     expect($transaction->fresh()->status)->toBe('first_approved');
+});
+
+test('resubmission corrects the proposed owner and replacement unit without changing the current records', function () {
+    $franchise = Franchise::create(['franchise_number' => 'SC-EDIT-FILING']);
+    $owner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
+    $owner->ownerships()->create(['franchise_id' => $franchise->id, 'started_at' => today()->subYear()]);
+    $vehicle = Vehicle::create(['make_type' => 'YAMAHA', 'plate_number' => 'OLD 123']);
+    $franchise->vehicleAssignments()->create(['vehicle_id' => $vehicle->id, 'started_at' => today()->subYear()]);
+    $liner = Liner::create(['name' => 'North Liner', 'route' => 'North Terminal']);
+    $this->actingAs($this->staff)->postJson(route('transactions.file'), [
+        'franchise_id' => recordReference($franchise),
+        'filings' => [[
+            'transaction_type' => 'transfer_substitution',
+            'transfer_details' => ['first_name' => 'Maria', 'last_name' => 'Santos'],
+            'substitution_details' => [
+                'previous_vehicle_id' => recordReference($vehicle), 'make_type' => 'HONDA',
+                'plate_number' => 'WRONG PLATE', 'motor_number' => 'ENG-002', 'chassis_number' => 'CH-002',
+            ],
+        ]],
+    ])->assertCreated();
+    $transaction = $franchise->transactions()->sole();
+    $reviewer = transactionReviewer();
+    $this->actingAs($reviewer)->patchJson(protectedRecordRoute('transactions.status.update', $transaction), [
+        'status' => 'rejected', 'reason' => 'Correct the proposed owner and replacement plate.',
+    ])->assertOk();
+    $show = protectedRecordRoute('transactions.show', $transaction);
+    $resubmit = protectedRecordRoute('transactions.corrections.resubmit', $transaction);
+    $correction = $this->actingAs($this->staff)->getJson($show)->assertOk()
+        ->assertJsonPath('correction_editors.liners.0.id', referenceMatches($liner))->json('correction.id');
+    $payload = ['correction_id' => $correction, 'remarks' => null, 'details' => [
+        'transfer' => ['last_name' => 'Reyes', 'liner_id' => recordReference($liner), 'conveyance' => 'Tricycle'],
+        'substitution' => ['plate_number' => 'NEW 456'],
+    ]];
+
+    $this->postJson($resubmit, [...$payload, 'details' => ['vehicle' => ['plate_number' => 'INVALID']]])
+        ->assertUnprocessable()->assertJsonValidationErrors('details.vehicle');
+    $this->postJson($resubmit, $payload)->assertOk();
+
+    $this->getJson($show)->assertOk()
+        ->assertJsonPath('transaction.status', 'pending')
+        ->assertJsonPath('transaction.transfer_details.new_owner.first_name', 'Maria')
+        ->assertJsonPath('transaction.transfer_details.new_owner.last_name', 'Reyes')
+        ->assertJsonPath('transaction.transfer_details.liner.route', 'North Terminal')
+        ->assertJsonPath('transaction.transfer_details.conveyance', 'Tricycle')
+        ->assertJsonPath('transaction.substitution_details.new_vehicle.plate_number', 'NEW 456')
+        ->assertJsonPath('transaction.substitution_details.previous_vehicle.plate_number', 'OLD 123')
+        ->assertJsonPath('correction_editors', null);
+    $this->assertDatabaseCount('franchise_owners', 1);
+    $this->assertDatabaseCount('vehicles', 1);
+    expect($franchise->fresh()->liner_id)->toBeNull();
+
+    approveTransaction($this, $transaction);
+    expect($franchise->ownerships()->current()->sole()->owner->last_name)->toBe('Reyes')
+        ->and($franchise->vehicleAssignments()->current()->sole()->vehicle->plate_number)->toBe('NEW 456')
+        ->and($franchise->fresh()->liner_id)->toBe($liner->id);
+});
+
+test('a filer can add a requested document to a returned transaction that had no attachments', function () {
+    Storage::fake('local');
+    $franchise = Franchise::create(['franchise_number' => 'SC-MISSING-DOC']);
+    $this->actingAs($this->staff)->postJson(route('transactions.file'), [
+        'franchise_id' => recordReference($franchise),
+        'filings' => [['transaction_type' => 'renewal']],
+    ])->assertCreated();
+    $transaction = $franchise->transactions()->sole();
+    $showUrl = protectedRecordRoute('transactions.show', $transaction);
+    $resubmitUrl = protectedRecordRoute('transactions.corrections.resubmit', $transaction);
+    $reviewer = transactionReviewer();
+    $this->actingAs($reviewer)->patchJson(protectedRecordRoute('transactions.status.update', $transaction), [
+        'status' => 'rejected', 'reason' => 'Please attach the Deed of Conveyance.',
+    ])->assertOk();
+    $correctionId = $this->getJson($showUrl)->assertOk()
+        ->assertJsonCount(0, 'transaction.attachments')
+        ->assertJsonPath('correction.flagged_attachments', [])
+        ->json('correction.id');
+    $payload = ['correction_id' => $correctionId, 'remarks' => null];
+    $upload = fn (): array => ['new_attachments' => [[
+        'document_name' => 'Deed of Conveyance',
+        'file' => UploadedFile::fake()->create('deed.pdf', 10, 'application/pdf'),
+    ]]];
+
+    $this->post($resubmitUrl, $payload + $upload(), ['Accept' => 'application/json'])->assertForbidden();
+    $this->actingAs($this->staff)->post($resubmitUrl, $payload + ['new_attachments' => [[
+        'file' => UploadedFile::fake()->create('unnamed.pdf', 10, 'application/pdf'),
+    ]]], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('new_attachments.0.document_name');
+    $this->post($resubmitUrl, $payload + $upload(), ['Accept' => 'application/json'])->assertOk();
+
+    $attachment = $transaction->attachments()->sole();
+    Storage::disk('local')->assertExists($attachment->path);
+    $this->getJson($showUrl)->assertOk()
+        ->assertJsonPath('transaction.status', 'pending')
+        ->assertJsonPath('transaction.attachments.0.document_name', 'Deed of Conveyance')
+        ->assertJsonPath('correction.open', false);
+    $this->get(protectedRecordRoute('transactions.attachments.download', [$transaction, $attachment]))->assertDownload('deed.pdf');
+    $this->post($resubmitUrl, $payload + $upload(), ['Accept' => 'application/json'])
+        ->assertUnprocessable()->assertJsonValidationErrors('correction_id');
+    $this->assertDatabaseCount('attachments', 1);
 });
 
 test('multiple transaction types can be filed with named or missing attachments', function () {
@@ -754,11 +890,14 @@ test('a filing is rejected atomically when an attachment has no document name', 
 test('a filing accepts a full combined checklist and rejects too many scans', function () {
     Storage::fake('local');
     $franchise = Franchise::create(['franchise_number' => 'F-SCANNED-CHECKLIST']);
+    $owner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
+    $owner->ownerships()->create(['franchise_id' => $franchise->id, 'started_at' => today()->subYear()]);
     $url = route('transactions.file');
     $filingWith = fn (int $count): array => [
         'franchise_id' => recordReference($franchise),
         'filings' => [[
             'transaction_type' => 'renewal_transfer',
+            'transfer_details' => ['first_name' => 'Maria', 'last_name' => 'Santos'],
             'attachments' => array_map(fn (int $index): array => [
                 'document_name' => "Document {$index}",
                 'file' => UploadedFile::fake()->create("scan-{$index}.pdf", 250, 'application/pdf'),
@@ -1046,6 +1185,99 @@ test('renewal substitution reports use the replacement MV file number', function
     expect($franchise->vehicleAssignments()->current()->sole()->vehicle->motor_number)->toBe('ENG-002');
 });
 
+test('a transfer saves the proposed owner and operation details and applies them on final approval', function () {
+    Storage::fake('local');
+    $franchise = Franchise::create(['franchise_number' => 'F-TRANSFER-FILING']);
+    $previousOwner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
+    $previousOwnership = $previousOwner->ownerships()->create(['franchise_id' => $franchise->id, 'started_at' => today()->subYear()]);
+    $previousLiner = Liner::create(['name' => 'North Liner', 'route' => 'North Terminal']);
+    $newLiner = Liner::create(['name' => 'South Liner', 'route' => 'South Terminal']);
+    $franchise->liner()->associate($previousLiner)->save();
+    $newOwner = [
+        'first_name' => 'Maria',
+        'middle_name' => 'Reyes',
+        'last_name' => 'Santos',
+        'address' => '12 Rizal Street',
+        'contact_number' => '09171234567',
+    ];
+    $filing = ['transaction_type' => 'transfer', 'transfer_details' => [
+        ...$newOwner, 'liner_id' => recordReference($newLiner), 'conveyance' => 'Tricycle',
+    ]];
+    $payload = ['franchise_id' => recordReference($franchise)];
+    $fileUrl = route('transactions.file');
+
+    $this->actingAs($this->staff)->getJson(protectedRecordRoute('transactions.renewal-details', $franchise).'?include_transfer=1')
+        ->assertOk()
+        ->assertJsonPath('current_liner.route', 'North Terminal')
+        ->assertJsonPath('liners.1.id', referenceMatches($newLiner))
+        ->assertJsonPath('liners.1.route', 'South Terminal');
+    $this->postJson($fileUrl, $payload + ['filings' => [['transaction_type' => 'transfer']]])
+        ->assertUnprocessable()->assertJsonValidationErrors(['filings.0.transfer_details.first_name', 'filings.0.transfer_details.last_name']);
+    $this->postJson($fileUrl, $payload + ['filings' => [[
+        ...$filing,
+        'transfer_details' => [...$filing['transfer_details'], 'liner_id' => recordReference($previousOwner)],
+    ]]])
+        ->assertUnprocessable()->assertJsonValidationErrors('filings.0.transfer_details.liner_id');
+    $this->post($fileUrl, $payload + ['filings' => [[
+        ...$filing,
+        'attachments' => [['document_name' => 'Deed of Sale', 'file' => UploadedFile::fake()->create('sale.pdf', 10, 'application/pdf')]],
+    ]]], ['Accept' => 'application/json'])->assertCreated();
+
+    $transaction = $franchise->transactions()->sole();
+    $detailsUrl = protectedRecordRoute('transactions.show', $transaction);
+    $this->getJson($detailsUrl)->assertOk()
+        ->assertJsonPath('transaction.status', 'pending')
+        ->assertJsonPath('transaction.transfer_details.new_owner', $newOwner)
+        ->assertJsonPath('transaction.transfer_details.liner.route', 'South Terminal')
+        ->assertJsonPath('transaction.transfer_details.conveyance', 'Tricycle')
+        ->assertJsonMissingPath('transaction.transfer_details.liner_id');
+    $this->assertDatabaseCount('franchise_owners', 1);
+    expect($franchise->fresh()->liner_id)->toBe($previousLiner->id);
+
+    $viewer = User::create(['name' => 'Transfer Viewer', 'username' => 'tx-transfer-viewer', 'password' => 'password']);
+    $viewer->givePermissionTo('view transactions');
+    $this->actingAs($viewer)->getJson($detailsUrl)->assertOk()
+        ->assertJsonPath('transaction.transfer_details.new_owner.last_name', 'Santos')
+        ->assertJsonMissingPath('transaction.transfer_details.new_owner.address')
+        ->assertJsonMissingPath('transaction.transfer_details.new_owner.contact_number');
+
+    approveTransaction($this, $transaction);
+
+    $current = $franchise->ownerships()->current()->sole();
+    expect($current->owner->only(array_keys($newOwner)))->toBe($newOwner)
+        ->and($previousOwnership->fresh()->ended_at->toDateString())->toBe(today()->toDateString())
+        ->and($franchise->fresh()->liner_id)->toBe($newLiner->id)
+        ->and($transaction->attachments()->sole()->franchise_ownership_id)->toBe($current->id)
+        ->and($transaction->fresh()->amendment->transfer->new_owner_id)->toBe($current->franchise_owner_id);
+});
+
+test('final approval rejects a transfer if the current owner changed after filing', function () {
+    $franchise = Franchise::create(['franchise_number' => 'F-STALE-TRANSFER']);
+    $previous = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
+    $ownership = $previous->ownerships()->create(['franchise_id' => $franchise->id, 'started_at' => today()->subYear()]);
+    $this->actingAs($this->staff)->postJson(route('transactions.file'), [
+        'franchise_id' => recordReference($franchise),
+        'filings' => [['transaction_type' => 'transfer', 'transfer_details' => ['first_name' => 'Maria', 'last_name' => 'Santos']]],
+    ])->assertCreated();
+    $transaction = $franchise->transactions()->sole();
+    $statusUrl = protectedRecordRoute('transactions.status.update', $transaction);
+    $this->actingAs(transactionReviewer())->patchJson($statusUrl, ['status' => 'approved'])->assertOk();
+    $this->actingAs(transactionReviewer())->patchJson($statusUrl, ['status' => 'approved'])->assertOk();
+    endorseTransactionBatch($this, $transaction);
+
+    $replacement = FranchiseOwner::create(['first_name' => 'Jose', 'last_name' => 'Ramos']);
+    $ownership->update(['ended_at' => today()]);
+    $replacement->ownerships()->create(['franchise_id' => $franchise->id, 'started_at' => today()]);
+
+    $this->patchJson(protectedRecordRoute('transactions.approve', $transaction), transactionApprovalDetails($transaction))
+        ->assertUnprocessable()->assertJsonValidationErrors('status');
+
+    $this->assertDatabaseCount('franchise_owners', 2);
+    $this->assertDatabaseCount('franchise_transfers', 0);
+    expect($transaction->fresh()->status)->toBe('endorsed')
+        ->and($franchise->ownerships()->current()->sole()->franchise_owner_id)->toBe($replacement->id);
+});
+
 test('renewal filing can fill missing TTFO and vehicle numbers without overwriting recorded values', function (string $transactionType) {
     $franchise = Franchise::create(['franchise_number' => 'F-RENEWAL-FILL']);
     $vehicle = Vehicle::create(['make_type' => 'Honda', 'plate_number' => ' ']);
@@ -1054,6 +1286,11 @@ test('renewal filing can fill missing TTFO and vehicle numbers without overwriti
         'transaction_type' => $transactionType,
         'renewal_details' => ['ttfo_number' => '00-024', 'plate_number' => 'ABC 123', 'mv_file_no' => '0005', 'vehicle_id' => recordReference($vehicle)],
     ];
+    if (str_contains($transactionType, 'transfer')) {
+        $owner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
+        $owner->ownerships()->create(['franchise_id' => $franchise->id, 'started_at' => today()->subYear()]);
+        $filing['transfer_details'] = ['first_name' => 'Maria', 'last_name' => 'Santos'];
+    }
     if (str_contains($transactionType, 'subst')) {
         $filing['substitution_details'] = [
             'previous_vehicle_id' => recordReference($vehicle), 'make_type' => 'YAMAHA', 'plate_number' => 'DEF 456',

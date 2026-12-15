@@ -3,11 +3,14 @@
 namespace App\Services\Admin;
 
 use App\Models\Attachment;
+use App\Models\FranchiseOwnership;
 use App\Models\FranchiseTransaction;
+use App\Models\Liner;
 use App\Models\User;
 use App\Services\RecordReference;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -66,12 +69,16 @@ class TransactionCorrectionService
         ];
     }
 
-    /** @param array<int, UploadedFile> $replacements */
-    public function resubmit(FranchiseTransaction $transaction, User $filer, int $correctionId, array $replacements, ?string $remarks): void
+    /**
+     * @param  array<int, UploadedFile>  $replacements
+     * @param  array{transfer?: array<string, string|null>, substitution?: array<string, string|null>, vehicle?: array<string, string|null>, renewal?: array{renewal_date?: string, new_expiration_date?: string}, certificate_issue_date?: string}  $details
+     * @param  list<array{document_name: string, file: UploadedFile}>  $additions
+     */
+    public function resubmit(FranchiseTransaction $transaction, User $filer, int $correctionId, array $replacements, ?string $remarks, array $details = [], array $additions = []): void
     {
         $storedPaths = [];
         try {
-            $oldFiles = DB::transaction(function () use ($transaction, $filer, $correctionId, $replacements, $remarks, &$storedPaths): array {
+            $oldFiles = DB::transaction(function () use ($transaction, $filer, $correctionId, $replacements, $remarks, $details, $additions, &$storedPaths): array {
                 $transaction = FranchiseTransaction::query()->lockForUpdate()->findOrFail($transaction->id);
                 abort_unless($transaction->created_by === $filer->id, 403);
                 $correction = DB::table('transaction_corrections')->where('franchise_transaction_id', $transaction->id)
@@ -95,10 +102,16 @@ class TransactionCorrectionService
                     throw ValidationException::withMessages(['attachments' => 'A flagged attachment is no longer available.']);
                 }
 
+                $this->correctDetails($transaction, $details);
                 $oldFiles = [];
+                $directory = 'transaction-attachments/'.$transaction->id;
                 foreach ($attachments as $attachment) {
                     $oldFiles[] = $attachment->only(['disk', 'path']);
-                    $this->attachments->replace($attachment, $replacements[$attachment->id], 'transaction-attachments/'.$transaction->id, $storedPaths);
+                    $this->attachments->replace($attachment, $replacements[$attachment->id], $directory, $storedPaths);
+                }
+                if ($additions !== []) {
+                    $ownershipId = $transaction->requirements_only ? null : $transaction->attachmentOwnershipId(FranchiseOwnership::query()->onTimeline());
+                    $this->attachments->store($transaction->attachments(), $additions, $directory, $storedPaths, $ownershipId);
                 }
 
                 $transaction->forceFill([
@@ -107,6 +120,8 @@ class TransactionCorrectionService
                     'processed_by' => null,
                     'first_approved_by' => null,
                     'first_approved_at' => null,
+                    'second_approved_by' => null,
+                    'second_approved_at' => null,
                 ])->save();
                 DB::table('transaction_corrections')->where('id', $correctionId)->update(['resubmitted_at' => now()]);
 
@@ -125,6 +140,62 @@ class TransactionCorrectionService
             if (Attachment::query()->where('disk', $file['disk'])->where('path', $file['path'])->doesntExist()) {
                 Storage::disk($file['disk'])->delete($file['path']);
             }
+        }
+    }
+
+    /** @param array{transfer?: array<string, string|null>, substitution?: array<string, string|null>, vehicle?: array<string, string|null>, renewal?: array{renewal_date?: string, new_expiration_date?: string}, certificate_issue_date?: string} $details */
+    private function correctDetails(FranchiseTransaction $transaction, array $details): void
+    {
+        if (isset($details['transfer'])) {
+            $transfer = $transaction->transfer_details
+                ?? throw ValidationException::withMessages(['details.transfer' => 'This filing has no proposed transfer details to correct.']);
+            $changes = $details['transfer'];
+            $transfer['new_owner'] = array_replace($transfer['new_owner'], Arr::except($changes, ['liner_id', 'conveyance']));
+            if (array_key_exists('conveyance', $changes)) {
+                $transfer['conveyance'] = $changes['conveyance'];
+            }
+            if (array_key_exists('liner_id', $changes)) {
+                $linerId = app(RecordReference::class)->validatedId('liners', $changes['liner_id'], 'details.transfer.liner_id');
+                $liner = $linerId === null ? $transaction->franchise?->liner : Liner::find($linerId);
+                if ($linerId !== null && $liner === null) {
+                    throw ValidationException::withMessages(['details.transfer.liner_id' => 'Select an available liner and route.']);
+                }
+                $transfer['liner_id'] = $linerId;
+                $transfer['liner'] = $liner?->only(['name', 'route']);
+            }
+            $transaction->transfer_details = $transfer;
+        }
+
+        if (isset($details['substitution'])) {
+            $substitution = $transaction->substitution_details
+                ?? throw ValidationException::withMessages(['details.substitution' => 'This filing has no requested replacement details to correct.']);
+            $substitution['new_vehicle'] = array_replace($substitution['new_vehicle'], $details['substitution']);
+            $transaction->substitution_details = $substitution;
+        }
+
+        if (isset($details['vehicle'])) {
+            $vehicle = $transaction->substitution === null ? $transaction->vehicleDetails : null;
+            if ($vehicle === null) {
+                throw ValidationException::withMessages(['details.vehicle' => 'This filing has no editable requested vehicle details.']);
+            }
+            $vehicle->update(['vehicle_details' => array_replace($vehicle->vehicle_details ?? [], $details['vehicle'])]);
+        }
+
+        if (isset($details['renewal'])) {
+            $renewal = $transaction->renewal
+                ?? throw ValidationException::withMessages(['details.renewal' => 'This filing has no requested renewal dates to correct.']);
+            if (isset($details['renewal']['new_expiration_date']) && $renewal->previous_expiration_date !== null
+                && $details['renewal']['new_expiration_date'] <= $renewal->previous_expiration_date->toDateString()) {
+                throw ValidationException::withMessages(['details.renewal.new_expiration_date' => 'The new expiration date must follow the previous expiration date.']);
+            }
+            $renewal->update($details['renewal']);
+        }
+
+        if (isset($details['certificate_issue_date'])) {
+            if ($transaction->certificate_issue_date === null) {
+                throw ValidationException::withMessages(['details.certificate_issue_date' => 'This filing has no requested issue date to correct.']);
+            }
+            $transaction->certificate_issue_date = $details['certificate_issue_date'];
         }
     }
 }

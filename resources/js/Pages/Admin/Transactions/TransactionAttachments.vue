@@ -1,12 +1,17 @@
 <script setup>
-import { inject, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, ref } from 'vue'
 import { Download, Eye, Files, ScanLine } from 'lucide-vue-next'
 import DocumentPreview from '../Ownership/DocumentPreview.vue'
 import ScannerCapture from './ScannerCapture.vue'
+import Attachments from './Attachments.vue'
+import { attachmentRequirementsFor } from './transactionTypes'
 
 const props = defineProps({
     transactionId: { type: String, required: true },
     attachments: { type: Array, required: true },
+    transactionType: String,
+    additionLimits: Object,
+    additionErrors: Object,
     flaggedAttachments: { type: Array, default: () => [] },
     selectingCorrections: Boolean,
     canResubmit: Boolean,
@@ -14,12 +19,20 @@ const props = defineProps({
 })
 const flagged = defineModel('flagged', { type: Array, default: () => [] })
 const replacements = defineModel('replacements', { type: Object, default: () => ({}) })
+const additions = defineModel('additions', { type: Array, default: () => [] })
 const scanOpen = ref(false)
 const scanAttachment = ref(null)
 const scanError = ref('')
 const route = inject('route')
 const preview = ref(null)
 const downloadRoute = 'transactions.attachments.download'
+const documentKey = value => (value ?? '').toLowerCase().replace(/\.(pdf|jpe?g|png)$/, '').replace(/[^a-z0-9]/g, '')
+const missingRequirements = computed(() => {
+    const attached = new Set(props.attachments.flatMap(attachment => attachment.document_name
+        ? [documentKey(attachment.document_name)]
+        : [documentKey(attachment.document_type), documentKey(attachment.original_name)]))
+    return attachmentRequirementsFor(props.transactionType).filter(requirement => !attached.has(documentKey(requirement.key)))
+})
 
 function attachmentLabel(attachment) {
     return attachment.document_name || attachment.original_name
@@ -65,8 +78,8 @@ onMounted(() => showPreview())
                         <Files aria-hidden="true" class="h-4 w-4" /> Preview all
                     </button>
                 </div>
-                <p v-if="!attachments.length" class="rounded-xl border border-dashed border-slate-200 p-4 text-slate-600">No attachments.</p>
-                <ul v-else aria-label="Transaction documents" class="max-h-44 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                <p v-if="!attachments.length && !missingRequirements.length && !canResubmit" class="rounded-xl border border-dashed border-slate-200 p-4 text-slate-600">No attachments.</p>
+                <ul v-if="attachments.length" aria-label="Transaction documents" class="max-h-44 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white">
                     <li v-for="attachment in attachments" :key="attachment.id" class="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
                         :class="{ 'bg-red-50': flaggedAttachments.includes(attachment.id) || (selectingCorrections && flagged.includes(attachment.id)) }">
                         <div class="min-w-0">
@@ -96,6 +109,16 @@ onMounted(() => showPreview())
                             </label>
                             <p v-if="replacements[attachment.id]" role="status" class="w-full break-words text-xs font-medium text-green-800">Replacement ready · {{ replacements[attachment.id].name }}</p>
                         </div>
+                    </li>
+                </ul>
+                <fieldset v-if="canResubmit" :disabled="saving">
+                    <Attachments v-model="additions" correction :requirements="missingRequirements" :errors="additionErrors"
+                        :max-name-length="191" :max-files="additionLimits.files" :max-total-megabytes="additionLimits.totalMegabytes" />
+                </fieldset>
+                <ul v-else-if="missingRequirements.length" aria-label="Missing documents" class="max-h-44 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                    <li v-for="requirement in missingRequirements" :key="requirement.key" class="flex flex-wrap justify-between gap-2 px-3 py-2">
+                        <span class="break-words font-medium text-slate-800">{{ requirement.label }}</span>
+                        <span class="text-xs text-slate-600">No file attached</span>
                     </li>
                 </ul>
             </section>

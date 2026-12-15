@@ -1,11 +1,12 @@
 <script setup>
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { X } from 'lucide-vue-next'
+import { Pencil, X } from 'lucide-vue-next'
 import http from '@/lib/http'
 import { formatOwnerName } from '@/lib/formatOwnerName'
 import ReportFields from './ReportFields.vue'
 import Field from './Field.vue'
 import TransactionAttachments from './TransactionAttachments.vue'
+import EditFranchiseSection from '../Franchise/EditFranchiseSection.vue'
 const open = defineModel('open', { type: Boolean, default: false })
 const props = defineProps({ transactionId: String })
 const emit = defineEmits(['status-updated', 'report-fields-updated'])
@@ -35,10 +36,22 @@ const canResubmit = ref(false)
 const reason = ref('')
 const flagged = ref([])
 const replacements = ref({})
+const additions = ref([])
+const additionLimits = ref(null)
+const additionErrors = ref({})
 const correctionRemarks = ref('')
+const correctionRemarksInput = ref(null)
 const correctionError = ref('')
+const correctionEditors = ref(null)
+const sectionEditor = ref(null)
+const draftDialog = ref(null)
+const draftKind = ref('transfer')
+const draft = ref({})
+const correctionEdits = ref({})
+const correctionFieldErrors = ref({})
 const openFlags = computed(() => correction.value?.open ? correction.value.flagged_attachments : [])
-const readyToResubmit = computed(() => openFlags.value.every(id => replacements.value[id]))
+const readyToResubmit = computed(() => openFlags.value.every(id => replacements.value[id])
+    && additions.value.every(({ document_name }) => document_name.trim()))
 const statusLabels = { under_review: 'Under review', rejected: 'Return for correction', cancelled: 'Cancel' }
 const approvalFields = [
     { key: 'ttfo_number', label: 'New TTFO number' },
@@ -62,24 +75,77 @@ const substitutionVehicleFields = [
     { key: 'plate_number', label: 'Plate number' },
     { key: 'mv_file_no', label: 'MV File No.' },
 ]
+const conveyanceField = { key: 'conveyance', label: 'Mode of conveyance' }
+const draftSections = {
+    transfer: {
+        title: 'Edit ownership transfer',
+        fields: [
+            { key: 'first_name', label: 'First name', required: true },
+            { key: 'middle_name', label: 'Middle name' },
+            { key: 'last_name', label: 'Last name', required: true },
+            { key: 'address', label: 'Address' },
+            { key: 'contact_number', label: 'Contact number', type: 'tel' },
+            conveyanceField,
+            { key: 'liner_id', label: 'Liner and route of operation', required: true },
+        ],
+    },
+    substitution: {
+        title: 'Edit replacement unit',
+        fields: [...substitutionVehicleFields.map(field => ({ ...field, required: field.key !== 'mv_file_no' })), conveyanceField],
+    },
+    vehicle: { title: 'Edit requested vehicle', fields: vehicleFields },
+    renewal: {
+        title: 'Edit requested renewal dates',
+        fields: [
+            { key: 'renewal_date', label: 'Requested renewal date', type: 'date', required: true },
+            { key: 'new_expiration_date', label: 'Requested expiration date', type: 'date', required: true },
+        ],
+    },
+    certificate_issue_date: {
+        title: 'Edit requested certificate issue date',
+        fields: [{ key: 'certificate_issue_date', label: 'Requested certificate issue date', type: 'date', required: true }],
+    },
+}
+const editButtonClass = 'inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#0D47A1] hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-50'
+const draftEditor = computed(() => draftSections[draftKind.value])
+const linerOptions = computed(() => [
+    { value: 'current', label: 'Keep the current liner' },
+    ...(correctionEditors.value?.liners ?? []).map(liner => ({
+        value: liner.id,
+        label: [liner.name, liner.route].filter(Boolean).join(' · '),
+    })),
+])
+const displayedTransfer = computed(() => {
+    const transfer = transaction.value?.transfer_details
+    const edits = correctionEdits.value.transfer
+    if (!transfer || !edits) return transfer
+
+    const { liner_id, conveyance, ...owner } = edits
+    const liner = liner_id === 'current'
+        ? correctionEditors.value.current_liner
+        : correctionEditors.value.liners.find(option => option.id === liner_id)
+    return { ...transfer, liner, conveyance, new_owner: { ...transfer.new_owner, ...owner } }
+})
 const vehicle = computed(() => {
     const details = transaction.value?.vehicle_details
 
-    return details ? { ...details.vehicle, ...details.vehicle_details } : transaction.value?.filing_vehicle
+    return details ? { ...details.vehicle, ...details.vehicle_details, ...correctionEdits.value.vehicle } : transaction.value?.filing_vehicle
 })
 const substitutionVehicles = computed(() => {
     const filing = transaction.value?.substitution_details
     const substitution = transaction.value?.substitution
     if (!filing && !substitution) return []
 
-    const replacement = filing?.new_vehicle ?? (transaction.value.vehicle_details ? vehicle.value : substitution?.new_vehicle)
+    const replacement = filing
+        ? { ...filing.new_vehicle, ...correctionEdits.value.substitution }
+        : (transaction.value.vehicle_details ? vehicle.value : substitution?.new_vehicle)
     return [
         { label: 'Previous unit', details: filing ? filing.previous_vehicle : substitution.previous_vehicle, fields: substitutionVehicleFields },
         {
             label: 'Replacement unit',
             details: replacement,
             fields: filing
-                ? [...substitutionVehicleFields, { key: 'conveyance', label: 'Conveyance' }]
+                ? [...substitutionVehicleFields, conveyanceField]
                 : substitutionVehicleFields,
         },
     ]
@@ -103,7 +169,11 @@ async function load() {
     reason.value = ''
     flagged.value = []
     replacements.value = {}
+    additions.value = []
+    additionErrors.value = {}
     correctionError.value = ''
+    correctionEdits.value = {}
+    correctionFieldErrors.value = {}
     try {
         const { data } = await http.get(route('transactions.show', props.transactionId), { signal: current.signal })
         if (!current.signal.aborted) {
@@ -115,10 +185,55 @@ async function load() {
             canEditReportFields.value = data.can_edit_report_fields
             correction.value = data.correction
             canResubmit.value = data.can_resubmit_correction
+            additionLimits.value = data.correction_attachment_limits
+            correctionEditors.value = data.correction_editors
             correctionRemarks.value = data.transaction.remarks ?? ''
         }
     } catch (error) { if (!current.signal.aborted) errorMessage.value = 'Unable to load transaction.' }
     finally { if (request === current) loading.value = false }
+}
+
+function editFranchiseRecord(section, record) {
+    sectionEditor.value.show(section, record, transaction.value.franchise.id)
+}
+
+function franchiseRecordSaved(section, id, record) {
+    if (section === 'franchise') {
+        Object.assign(transaction.value.franchise, record)
+        correctionEditors.value.franchise_status = record.recorded_status
+    } else if (section === 'owner') {
+        const owner = transaction.value.current_owners.find(owner => owner.edit_id === id)
+        Object.assign(owner, record.owner, { id: owner.id, started_at: record.started_at })
+    } else {
+        Object.assign(transaction.value.filing_vehicle, record)
+    }
+    emit('status-updated', 'Franchise record updated.')
+}
+
+function openCorrectionDraft(section) {
+    draftKind.value = section
+    const sources = {
+        transfer: {
+            ...transaction.value.transfer_details?.new_owner,
+            conveyance: transaction.value.transfer_details?.conveyance,
+            liner_id: correctionEditors.value?.transfer_liner_id ?? 'current',
+        },
+        substitution: transaction.value.substitution_details?.new_vehicle,
+        vehicle: vehicle.value,
+        renewal: transaction.value.renewal,
+        certificate_issue_date: { certificate_issue_date: transaction.value.certificate_issue_date },
+    }
+    const values = correctionEdits.value[section] ?? sources[section]
+    draft.value = Object.fromEntries(draftEditor.value.fields.map(({ key, type }) => {
+        const value = values?.[key] ?? ''
+        return [key, type === 'date' ? value.slice(0, 10) : value]
+    }))
+    draftDialog.value.showModal()
+}
+
+function saveCorrectionDraft() {
+    correctionEdits.value[draftKind.value] = { ...draft.value }
+    draftDialog.value.close()
 }
 function editReportFields() {
     reportFields.value = { remarks: transaction.value.remarks ?? '' }
@@ -200,15 +315,30 @@ async function approve() {
 }
 
 async function resubmit() {
-    if (saving.value || !readyToResubmit.value) return
+    if (saving.value || !canResubmit.value || !readyToResubmit.value) return
     saving.value = true
     correctionError.value = ''
+    additionErrors.value = {}
+    correctionFieldErrors.value = {}
     const payload = new FormData()
     payload.append('correction_id', correction.value.id)
     payload.append('remarks', correctionRemarks.value)
+    for (const [section, fields] of Object.entries(correctionEdits.value)) {
+        if (section === 'certificate_issue_date') {
+            payload.append('details[certificate_issue_date]', fields.certificate_issue_date)
+            continue
+        }
+        for (const [key, value] of Object.entries(fields)) {
+            payload.append(`details[${section}][${key}]`, key === 'liner_id' && value === 'current' ? '' : value)
+        }
+    }
     openFlags.value.forEach((id, index) => {
         payload.append(`attachments[${index}][id]`, id)
         payload.append(`attachments[${index}][file]`, replacements.value[id])
+    })
+    additions.value.forEach(({ document_name, file }, index) => {
+        payload.append(`new_attachments[${index}][document_name]`, document_name.trim())
+        payload.append(`new_attachments[${index}][file]`, file)
     })
     try {
         const { data } = await http.post(route('transactions.corrections.resubmit', props.transactionId), payload)
@@ -216,6 +346,10 @@ async function resubmit() {
         await load()
     } catch (error) {
         correctionError.value = validationMessage(error, 'Unable to resubmit the transaction.')
+        correctionFieldErrors.value = Object.fromEntries(Object.entries(error.response?.data?.errors ?? {}).map(([field, messages]) => [field, messages[0]]))
+        additionErrors.value = Object.fromEntries(Object.entries(correctionFieldErrors.value)
+            .filter(([field]) => field === 'new_attachments' || field.startsWith('new_attachments.'))
+            .map(([field, message]) => [field.replace('new_attachments', 'attachments'), message]))
     } finally {
         saving.value = false
     }
@@ -224,7 +358,7 @@ watch(selectedStatus, () => { statusError.value = '' })
 watch(open, async value => {
     await nextTick()
     if (value) { transaction.value = null; statusError.value = ''; editingReport.value = false; dialog.value.showModal(); load() }
-    else { request?.abort(); approvalDialog.value.close(); dialog.value.close() }
+    else { request?.abort(); approvalDialog.value.close(); draftDialog.value.close(); dialog.value.close() }
 })
 onBeforeUnmount(() => request?.abort())
 </script>
@@ -234,10 +368,17 @@ onBeforeUnmount(() => request?.abort())
             <div class="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-3 border-b border-blue-100 bg-white px-5 py-3 sm:px-6"><h2 id="transaction-details-title" class="text-lg font-bold text-[#0D47A1]">{{ transaction?.transaction_type_name ? `${transaction.transaction_type_name} details` : 'Transaction details' }}</h2><button type="button" :disabled="saving" aria-label="Close transaction details" class="rounded-lg p-2 hover:bg-blue-50" @click="open = false"><X aria-hidden="true" class="h-5 w-5" /></button></div>
             <p v-if="loading" role="status" class="px-5 py-3 text-sm text-slate-600">Loading...</p><p v-if="errorMessage" role="alert" class="px-5 py-3 text-sm text-red-600">{{ errorMessage }} <button type="button" class="underline" @click="load">Retry</button></p>
             <TransactionAttachments v-if="open && transaction" :key="`${transactionId}:${correction?.open ?? false}`"
-                v-model:flagged="flagged" v-model:replacements="replacements" :transaction-id="transactionId" :attachments="transaction.attachments"
+                v-model:flagged="flagged" v-model:replacements="replacements" v-model:additions="additions" :transaction-id="transactionId" :attachments="transaction.attachments"
+                :transaction-type="transaction.transaction_type" :addition-limits="additionLimits" :addition-errors="additionErrors"
                 :selecting-corrections="selectedStatus === 'rejected'" :flagged-attachments="openFlags" :can-resubmit="canResubmit" :saving="saving">
                     <section class="space-y-2 rounded-xl border border-blue-100 p-4">
-                        <h3 class="font-semibold text-slate-800">Franchise details</h3>
+                        <div class="flex items-center justify-between gap-3">
+                            <h3 class="font-semibold text-slate-800">Franchise details</h3>
+                            <button v-if="correctionEditors?.franchise_status" type="button" :class="editButtonClass" :disabled="saving" aria-label="Edit franchise details"
+                                @click="editFranchiseRecord('franchise', { ...transaction.franchise, status: correctionEditors.franchise_status })">
+                                <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
+                            </button>
+                        </div>
                         <dl class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2">
                             <dt class="font-semibold text-slate-600">Franchise No.</dt><dd class="break-words">{{ transaction.franchise?.franchise_number ?? 'Not assigned' }}</dd>
                             <dt class="font-semibold text-slate-600">TTFO No.</dt><dd class="break-words">{{ transaction.franchise?.ttfo_number || 'Not recorded' }}</dd>
@@ -260,24 +401,65 @@ onBeforeUnmount(() => request?.abort())
                     <section class="space-y-2 rounded-xl border border-blue-100 p-4">
                         <h3 class="font-semibold text-slate-800">{{ transaction.current_owners.length > 1 ? 'Current owners' : 'Current owner' }}</h3>
                         <div v-if="transaction.current_owners.length" class="divide-y divide-blue-100">
-                            <dl v-for="owner in transaction.current_owners" :key="owner.id"
-                                class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 py-2 first:pt-0 last:pb-0">
-                                <dt class="font-semibold text-slate-600">Name</dt>
-                                <dd class="break-words">{{ formatOwnerName(owner) || 'Unknown owner' }}</dd>
-                                <template v-if="'address' in owner">
-                                    <dt class="font-semibold text-slate-600">Address</dt>
-                                    <dd class="break-words">{{ owner.address || 'Not recorded' }}</dd>
-                                </template>
-                                <template v-if="'contact_number' in owner">
-                                    <dt class="font-semibold text-slate-600">Contact number</dt>
-                                    <dd class="break-words">{{ owner.contact_number || 'Not recorded' }}</dd>
-                                </template>
-                            </dl>
+                            <div v-for="owner in transaction.current_owners" :key="owner.id" class="py-2 first:pt-0 last:pb-0">
+                                <button v-if="owner.edit_id" type="button" :class="[editButtonClass, 'float-right']" :disabled="saving" :aria-label="`Edit owner ${formatOwnerName(owner)}`"
+                                    @click="editFranchiseRecord('owner', { id: owner.edit_id, owner, started_at: owner.started_at })">
+                                    <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
+                                </button>
+                                <dl class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2">
+                                    <dt class="font-semibold text-slate-600">Name</dt>
+                                    <dd class="break-words">{{ formatOwnerName(owner) || 'Unknown owner' }}</dd>
+                                    <template v-if="'address' in owner">
+                                        <dt class="font-semibold text-slate-600">Address</dt>
+                                        <dd class="break-words">{{ owner.address || 'Not recorded' }}</dd>
+                                    </template>
+                                    <template v-if="'contact_number' in owner">
+                                        <dt class="font-semibold text-slate-600">Contact number</dt>
+                                        <dd class="break-words">{{ owner.contact_number || 'Not recorded' }}</dd>
+                                    </template>
+                                </dl>
+                            </div>
                         </div>
                         <p v-else class="text-slate-600">No current owner recorded.</p>
                     </section>
+                    <section v-if="displayedTransfer" class="space-y-2 rounded-xl border border-blue-100 p-4">
+                        <div class="flex items-center justify-between gap-3">
+                            <h3 class="font-semibold text-slate-800">Ownership transfer</h3>
+                            <button v-if="canResubmit" type="button" :class="editButtonClass" :disabled="saving" aria-label="Edit ownership transfer" @click="openCorrectionDraft('transfer')">
+                                <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
+                            </button>
+                        </div>
+                        <dl class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2">
+                            <dt class="font-semibold text-slate-600">New owner</dt>
+                            <dd class="break-words">{{ formatOwnerName(displayedTransfer.new_owner) }}</dd>
+                            <template v-if="displayedTransfer.new_owner.address">
+                                <dt class="font-semibold text-slate-600">Address</dt>
+                                <dd class="break-words">{{ displayedTransfer.new_owner.address }}</dd>
+                            </template>
+                            <template v-if="displayedTransfer.new_owner.contact_number">
+                                <dt class="font-semibold text-slate-600">Contact number</dt>
+                                <dd class="break-words">{{ displayedTransfer.new_owner.contact_number }}</dd>
+                            </template>
+                            <template v-if="displayedTransfer.liner">
+                                <dt class="font-semibold text-slate-600">Liner</dt>
+                                <dd class="break-words">{{ displayedTransfer.liner.name }}</dd>
+                                <dt class="font-semibold text-slate-600">Route of operation</dt>
+                                <dd class="break-words">{{ displayedTransfer.liner.route }}</dd>
+                            </template>
+                            <template v-if="displayedTransfer.conveyance">
+                                <dt class="font-semibold text-slate-600">Mode of conveyance</dt>
+                                <dd class="break-words">{{ displayedTransfer.conveyance }}</dd>
+                            </template>
+                        </dl>
+                    </section>
                     <section v-if="substitutionVehicles.length" class="space-y-3 rounded-xl border border-blue-100 p-4">
-                        <h3 class="font-semibold text-slate-800">Vehicle substitution</h3>
+                        <div class="flex items-center justify-between gap-3">
+                            <h3 class="font-semibold text-slate-800">Vehicle substitution</h3>
+                            <button v-if="canResubmit && transaction.substitution_details" type="button" :class="editButtonClass" :disabled="saving"
+                                aria-label="Edit replacement unit" @click="openCorrectionDraft('substitution')">
+                                <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
+                            </button>
+                        </div>
                         <div class="grid gap-3 sm:grid-cols-2">
                             <div v-for="unit in substitutionVehicles" :key="unit.label" class="space-y-2 rounded-lg bg-slate-50 p-3">
                                 <h4 class="font-semibold text-slate-800">{{ unit.label }}</h4>
@@ -293,7 +475,13 @@ onBeforeUnmount(() => request?.abort())
                         <p v-if="transaction.substitution?.reason" class="whitespace-pre-line break-words">{{ transaction.substitution.reason }}</p>
                     </section>
                     <section v-else class="space-y-2 rounded-xl border border-blue-100 p-4">
-                        <h3 class="font-semibold text-slate-800">{{ transaction.vehicle_details ? 'Requested vehicle details' : 'Vehicle at filing' }}</h3>
+                        <div class="flex items-center justify-between gap-3">
+                            <h3 class="font-semibold text-slate-800">{{ transaction.vehicle_details ? 'Requested vehicle details' : 'Vehicle at filing' }}</h3>
+                            <button v-if="canResubmit && (transaction.vehicle_details || correctionEditors?.vehicle_id)" type="button" :class="editButtonClass" :disabled="saving" aria-label="Edit vehicle details"
+                                @click="transaction.vehicle_details ? openCorrectionDraft('vehicle') : editFranchiseRecord('vehicle', { ...vehicle, id: correctionEditors.vehicle_id })">
+                                <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
+                            </button>
+                        </div>
                         <dl v-if="vehicle" class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2">
                             <template v-for="field in vehicleFields" :key="field.key">
                                 <dt class="font-semibold text-slate-600">{{ field.label }}</dt>
@@ -308,8 +496,10 @@ onBeforeUnmount(() => request?.abort())
                         <p class="whitespace-pre-wrap break-words text-slate-900">{{ correction.reason }}</p>
                         <form v-if="canResubmit" class="space-y-2" @submit.prevent="resubmit">
                             <p v-if="openFlags.length" class="text-red-800">Replace each attachment marked “Rescan requested” below.</p>
+                            <p class="text-slate-700">Add any requested missing documents in Attachments before resubmitting.</p>
                             <label for="correction-remarks" class="block font-semibold">Remarks</label>
-                            <textarea id="correction-remarks" v-model="correctionRemarks" rows="2" maxlength="5000" :disabled="saving" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"></textarea>
+                            <textarea id="correction-remarks" ref="correctionRemarksInput" v-model="correctionRemarks" rows="2" maxlength="5000" :disabled="saving" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"></textarea>
+                            <p v-if="Object.keys(correctionEdits).length" class="text-slate-700">Your detail changes will be included when you resubmit.</p>
                             <p v-if="correctionError" role="alert" class="text-red-700">{{ correctionError }}</p>
                             <button type="submit" :disabled="saving || !readyToResubmit" class="admin-primary-button">{{ saving ? 'Resubmitting...' : 'Resubmit for review' }}</button>
                         </form>
@@ -317,7 +507,10 @@ onBeforeUnmount(() => request?.abort())
                     <section class="space-y-3 rounded-xl border border-blue-100 bg-slate-50 p-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-semibold text-slate-800">Report fields</h3>
-                            <button v-if="canEditReportFields && !editingReport" type="button" :disabled="saving" class="admin-page-button" @click="editReportFields">Edit report fields</button>
+                            <button v-if="canResubmit" type="button" :disabled="saving" :class="editButtonClass" aria-label="Edit correction remarks" @click="correctionRemarksInput?.focus()">
+                                <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
+                            </button>
+                            <button v-else-if="canEditReportFields && !editingReport" type="button" :disabled="saving" class="admin-page-button" @click="editReportFields">Edit report fields</button>
                         </div>
                         <form v-if="editingReport" class="space-y-3" @submit.prevent="saveReportFields">
                             <fieldset :disabled="saving"><ReportFields v-model="reportFields" prefix="transaction-report" :errors="reportErrors" /></fieldset>
@@ -340,7 +533,12 @@ onBeforeUnmount(() => request?.abort())
                             </div>
                         </dl>
                     </section>
-                    <p v-if="transaction.certificate_issue_date"><strong>Requested certificate issue date</strong> {{ transaction.certificate_issue_date }}</p>
+                    <div v-if="transaction.certificate_issue_date" class="flex items-center justify-between gap-3">
+                        <p><strong>Requested certificate issue date</strong> {{ correctionEdits.certificate_issue_date?.certificate_issue_date || transaction.certificate_issue_date }}</p>
+                        <button v-if="canResubmit" type="button" :class="editButtonClass" :disabled="saving" aria-label="Edit requested certificate issue date" @click="openCorrectionDraft('certificate_issue_date')">
+                            <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
+                        </button>
+                    </div>
                     <button v-if="canApprove" type="button" :disabled="saving" class="admin-primary-button" @click="openApproval">Approve</button>
                     <form v-if="nextStatuses.length" class="space-y-2 rounded-lg border border-blue-100 p-3" @submit.prevent="updateStatus">
                         <label for="next-transaction-status" class="block font-semibold">Change status</label>
@@ -361,9 +559,37 @@ onBeforeUnmount(() => request?.abort())
                         <p v-else-if="selectedStatus === 'approved'" class="text-gray-600">Transactions in a batch can be endorsed together once each has two staff approvals.</p>
                         <p v-if="statusError" role="alert" class="text-red-600">{{ statusError }}</p>
                     </form>
-                    <div v-if="transaction.renewal"><h3 class="font-semibold">Renewal</h3><p>Previous expiration: {{ transaction.renewal.previous_expiration_date?.slice(0, 10) }}</p><p>Requested expiration: {{ transaction.renewal.new_expiration_date?.slice(0, 10) }}</p></div>
+                    <section v-if="transaction.renewal" class="space-y-2 rounded-xl border border-blue-100 p-4">
+                        <div class="flex items-center justify-between gap-3">
+                            <h3 class="font-semibold text-slate-800">Renewal</h3>
+                            <button v-if="canResubmit" type="button" :class="editButtonClass" :disabled="saving" aria-label="Edit requested renewal dates" @click="openCorrectionDraft('renewal')">
+                                <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
+                            </button>
+                        </div>
+                        <p>Previous expiration: {{ transaction.renewal.previous_expiration_date?.slice(0, 10) }}</p>
+                        <p>Requested renewal: {{ correctionEdits.renewal?.renewal_date || transaction.renewal.renewal_date?.slice(0, 10) }}</p>
+                        <p>Requested expiration: {{ correctionEdits.renewal?.new_expiration_date || transaction.renewal.new_expiration_date?.slice(0, 10) }}</p>
+                    </section>
                     <div v-if="transaction.amendment"><h3 class="font-semibold">Amendment</h3><p>{{ transaction.amendment.reason }}</p><p v-for="change in transaction.amendment.changes" :key="change.id">{{ change.field_name }}: {{ change.old_value || 'Not set' }} ? {{ change.new_value }}</p></div>
             </TransactionAttachments>
+        </dialog>
+        <EditFranchiseSection ref="sectionEditor" @saved="franchiseRecordSaved" />
+        <dialog ref="draftDialog" aria-labelledby="correction-draft-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto p-0">
+            <form @submit.prevent="saveCorrectionDraft">
+                <header class="admin-panel-header">
+                    <h2 id="correction-draft-title" class="text-lg font-bold text-[#0D47A1]">{{ draftEditor.title }}</h2>
+                </header>
+                <fieldset class="grid gap-4 p-5 sm:grid-cols-2">
+                    <Field v-for="field in draftEditor.fields" :key="field.key" v-model="draft[field.key]"
+                        :name="draftKind === 'certificate_issue_date' ? 'details.certificate_issue_date' : `details.${draftKind}.${field.key}`"
+                        :label="field.label" :type="field.type" :required="field.required" :options="field.key === 'liner_id' ? linerOptions : undefined"
+                        :errors="correctionFieldErrors" />
+                </fieldset>
+                <footer class="flex justify-end gap-2 border-t border-blue-100 bg-slate-50 p-4">
+                    <button type="button" class="admin-page-button" @click="draftDialog.close()">Cancel</button>
+                    <button type="submit" class="admin-primary-button">Save for resubmission</button>
+                </footer>
+            </form>
         </dialog>
         <dialog ref="approvalDialog" aria-labelledby="final-approval-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto p-0" @cancel.prevent="!saving && approvalDialog.close()">
             <form @submit.prevent="approve">

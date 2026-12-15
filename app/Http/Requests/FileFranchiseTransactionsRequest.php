@@ -36,11 +36,13 @@ class FileFranchiseTransactionsRequest extends FormRequest
     {
         $substitutionTypes = implode(',', TransactionType::SUBSTITUTION_FILING_TYPES);
         $requiresReplacement = 'required_if:filings.*.transaction_type,'.$substitutionTypes;
+        $transferTypes = implode(',', TransactionType::TRANSFER_FILING_TYPES);
+        $requiresNewOwner = 'required_if:filings.*.transaction_type,'.$transferTypes;
 
         return [
             'franchise_id' => ['required', 'integer', 'exists:franchises,id'],
             'filings' => ['required', 'array', 'list', 'min:1'],
-            'filings.*' => ['required', 'array:transaction_type,attachments,remarks,renewal_details,substitution_details'],
+            'filings.*' => ['required', 'array:transaction_type,attachments,remarks,renewal_details,substitution_details,transfer_details'],
             'filings.*.transaction_type' => [...TransactionType::INPUT_RULES, 'distinct'],
             'filings.*.renewal_details' => ['sometimes', 'prohibited_unless:filings.*.transaction_type,'.implode(',', TransactionType::RENEWAL_FILING_TYPES), 'array:ttfo_number,plate_number,mv_file_no,vehicle_id'],
             'filings.*.renewal_details.ttfo_number' => ['nullable', 'string', 'max:50'],
@@ -55,6 +57,14 @@ class FileFranchiseTransactionsRequest extends FormRequest
             'filings.*.substitution_details.chassis_number' => [$requiresReplacement, 'string', 'max:100'],
             'filings.*.substitution_details.mv_file_no' => ['nullable', 'string', 'max:50'],
             'filings.*.substitution_details.conveyance' => ['nullable', 'string', 'max:191'],
+            'filings.*.transfer_details' => [$requiresNewOwner, 'prohibited_unless:filings.*.transaction_type,'.$transferTypes, 'array:first_name,middle_name,last_name,address,contact_number,liner_id,conveyance'],
+            'filings.*.transfer_details.first_name' => [$requiresNewOwner, 'string', 'max:50'],
+            'filings.*.transfer_details.middle_name' => ['nullable', 'string', 'max:50'],
+            'filings.*.transfer_details.last_name' => [$requiresNewOwner, 'string', 'max:50'],
+            'filings.*.transfer_details.address' => ['nullable', 'string', 'max:255'],
+            'filings.*.transfer_details.contact_number' => ['nullable', 'string', 'max:20'],
+            'filings.*.transfer_details.liner_id' => ['nullable', 'string', 'max:512'],
+            'filings.*.transfer_details.conveyance' => ['nullable', 'string', 'max:191'],
             'filings.*.remarks' => ['nullable', 'string', 'max:5000'],
             'filings.*.attachments' => ['sometimes', 'array', 'list', 'max:'.self::MAX_ATTACHMENTS],
             'filings.*.attachments.*' => ['required', 'array:document_name,file'],

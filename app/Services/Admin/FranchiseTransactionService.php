@@ -6,6 +6,8 @@ use App\Enums\TransactionType;
 use App\Models\Franchise;
 use App\Models\FranchiseOwnership;
 use App\Models\FranchiseTransaction;
+use App\Models\FranchiseTransfer;
+use App\Models\Liner;
 use App\Models\User;
 use App\Services\RecordReference;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -157,7 +159,8 @@ class FranchiseTransactionService
                 throw ValidationException::withMessages(['expiration_date' => 'The renewal must extend the current expiration date.']);
             }
 
-            if ($transaction->requirements_only && $transaction->attachments()->whereNull('franchise_ownership_id')->exists()) {
+            if ($transaction->requirements_only && $transaction->transfer_details === null
+                && $transaction->attachments()->whereNull('franchise_ownership_id')->exists()) {
                 $ownershipId = $transaction->attachmentOwnershipId(FranchiseOwnership::query()->onTimeline());
                 if ($ownershipId === null) {
                     throw ValidationException::withMessages(['status' => 'Assign exactly one franchise owner for the filing date before approving its attachments.']);
@@ -167,7 +170,10 @@ class FranchiseTransactionService
             }
 
             $franchise->update(Arr::only($details, ['ttfo_number', 'date_issued', 'expiration_date']));
-            if ($transfer = $transaction->amendment?->transfer) {
+            $transfer = $transaction->transfer_details === null
+                ? $transaction->amendment?->transfer
+                : $this->transferFromFiling($franchise, $transaction);
+            if ($transfer !== null) {
                 $ownership = app(OwnerService::class)->transfer($franchise, $transfer);
                 $transaction->attachments()->update(['franchise_ownership_id' => $ownership->id]);
             }
@@ -251,6 +257,7 @@ class FranchiseTransactionService
      *     remarks?: ?string,
      *     renewal_details?: array{ttfo_number?: ?string, plate_number?: ?string, mv_file_no?: ?string, vehicle_id?: ?string},
      *     substitution_details?: array{previous_vehicle_id?: ?string, make_type: string, plate_number: string, motor_number: string, chassis_number: string, mv_file_no?: ?string, conveyance?: ?string},
+     *     transfer_details?: array{first_name: string, last_name: string, middle_name?: ?string, address?: ?string, contact_number?: ?string, liner_id?: ?string, conveyance?: ?string},
      *     attachments?: list<array{document_name: string, file: UploadedFile}>
      * }> $filings
      */
@@ -285,6 +292,9 @@ class FranchiseTransactionService
                                 $franchise, $filing['substitution_details'], "filings.{$index}.substitution_details.previous_vehicle_id",
                             ),
                         ] : []),
+                        ...(! empty($filing['transfer_details']) ? [
+                            'transfer_details' => $this->transferDetails($franchise, $filing['transfer_details'], "filings.{$index}.transfer_details"),
+                        ] : []),
                     ]);
 
                     app(AttachmentService::class)->store($transaction->attachments(), $filing['attachments'] ?? [], 'transaction-attachments/'.$transaction->id, $storedPaths);
@@ -318,6 +328,55 @@ class FranchiseTransactionService
             'previous_vehicle' => $previous?->only(['make_type', 'plate_number', 'mv_file_no', 'motor_number', 'chassis_number']),
             'new_vehicle' => $details,
         ];
+    }
+
+    /**
+     * @param  array{first_name: string, last_name: string, middle_name?: ?string, address?: ?string, contact_number?: ?string, liner_id?: ?string, conveyance?: ?string}  $details
+     * @return array{previous_owner_id: int, new_owner: array<string, string|null>, liner_id: ?int, liner: ?array<string, string>, conveyance: ?string}
+     */
+    private function transferDetails(Franchise $franchise, array $details, string $field): array
+    {
+        $ownerships = $franchise->ownerships()->onTimeline()->current()->lockForUpdate()->get();
+        if ($ownerships->count() !== 1) {
+            throw ValidationException::withMessages([$field => 'This franchise must have exactly one current owner before a transfer can be filed.']);
+        }
+
+        $linerId = app(RecordReference::class)->validatedId('liners', $details['liner_id'] ?? null, "{$field}.liner_id");
+        $liner = $linerId === null ? $franchise->liner : Liner::find($linerId);
+        if ($linerId !== null && $liner === null) {
+            throw ValidationException::withMessages(["{$field}.liner_id" => 'Select an available liner and route.']);
+        }
+
+        return [
+            'previous_owner_id' => $ownerships->sole()->franchise_owner_id,
+            'new_owner' => Arr::only($details, ['first_name', 'middle_name', 'last_name', 'address', 'contact_number']),
+            'liner_id' => $linerId,
+            'liner' => $liner?->only(['name', 'route']),
+            'conveyance' => $details['conveyance'] ?? null,
+        ];
+    }
+
+    private function transferFromFiling(Franchise $franchise, FranchiseTransaction $transaction): FranchiseTransfer
+    {
+        $details = $transaction->transfer_details;
+        $linerId = $details['liner_id'];
+        if ($linerId !== null) {
+            $liner = Liner::query()->lockForUpdate()->find($linerId);
+            if ($liner === null) {
+                throw ValidationException::withMessages(['status' => 'The liner selected for this transfer is no longer available.']);
+            }
+
+            $franchise->liner()->associate($liner);
+            $franchise->save();
+        }
+
+        $owner = app(OwnerService::class)->create($details['new_owner']);
+
+        return $transaction->amendment()->create(['amendment_type' => 'transfer_ownership'])->transfer()->create([
+            'previous_owner_id' => $details['previous_owner_id'],
+            'new_owner_id' => $owner->id,
+            'transfer_date' => today()->toDateString(),
+        ]);
     }
 
     /** @param array{ttfo_number?: ?string, plate_number?: ?string, mv_file_no?: ?string, vehicle_id?: ?string} $details */

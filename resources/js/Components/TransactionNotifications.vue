@@ -1,10 +1,11 @@
 <script setup>
 import { inject, onBeforeUnmount, onMounted, ref } from 'vue'
-import { router } from '@inertiajs/vue3'
+import { router, usePage } from '@inertiajs/vue3'
 import { ArrowUpRight, Bell, CheckCheck, ChevronLeft, ChevronRight, Inbox } from 'lucide-vue-next'
 import http from '@/lib/http'
 
 const route = inject('route')
+const inertiaPage = usePage()
 const panel = ref(null)
 const trigger = ref(null)
 const open = ref(false)
@@ -19,6 +20,22 @@ const errorMessage = ref('')
 const markAllError = ref('')
 let request
 let refreshTimer
+let notificationSound
+let hasLoaded = false
+
+function playNotificationSound() {
+    document.removeEventListener('click', playNotificationSound)
+    const sound = notificationSound
+    if (!sound) return
+
+    sound.currentTime = 0
+    sound.play().catch(error => {
+        // Retry after a click if the browser blocks playback before the user interacts.
+        if (error.name === 'NotAllowedError' && notificationSound === sound) {
+            document.addEventListener('click', playNotificationSound, { once: true })
+        }
+    })
+}
 
 async function load(pageNumber = page.value) {
     if (markingAll.value) return
@@ -34,6 +51,9 @@ async function load(pageNumber = page.value) {
             signal: current.signal,
         })
         if (current.signal.aborted) return
+        // Use the first load as a baseline so existing unread notifications stay silent.
+        if (hasLoaded && data.unread > unread.value) playNotificationSound()
+        hasLoaded = true
         unread.value = data.unread
         items.value = data.items
         hasMore.value = data.has_more
@@ -106,6 +126,8 @@ function formatTime(dateString) {
 }
 
 onMounted(() => {
+    notificationSound = new Audio(`${inertiaPage.props.ziggy.url}/sounds/iPhone_sound_effect.mp3`)
+    notificationSound.preload = 'auto'
     load()
     refreshTimer = setInterval(refresh, 30_000)
     document.addEventListener('visibilitychange', refresh)
@@ -114,6 +136,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
     request?.abort()
     clearInterval(refreshTimer)
+    notificationSound?.pause()
+    notificationSound = null
+    document.removeEventListener('click', playNotificationSound)
     document.removeEventListener('visibilitychange', refresh)
     document.removeEventListener('click', closeOutside)
 })

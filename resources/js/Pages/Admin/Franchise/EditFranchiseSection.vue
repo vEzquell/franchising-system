@@ -62,9 +62,10 @@ async function show(sectionName, record, reference) {
     recordId = record.id
     franchiseReference = reference
     const values = sectionName === 'owner' ? { ...record.owner, started_at: record.started_at } : record
-    form.value = Object.fromEntries(editor.value.fields.map(({ name, type }) => {
+    form.value = Object.fromEntries(editor.value.fields.map(({ name, type, options }) => {
         const value = values[name] ?? ''
-        return [name, type === 'date' ? value.slice(0, 10) : value]
+        if (type === 'date') return [name, value.slice(0, 10)]
+        return [name, !type && !options && typeof value === 'string' ? value.toUpperCase() : value]
     }))
     errors.value = {}
     errorMessage.value = ''
@@ -142,6 +143,7 @@ defineExpose({ show })
                     </select>
                     <input
                         v-else
+                        v-uppercase
                         :id="`${editorId}-${field.name}`"
                         v-model="form[field.name]"
                         :type="field.type ?? 'text'"

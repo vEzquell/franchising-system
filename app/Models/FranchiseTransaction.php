@@ -29,9 +29,10 @@ class FranchiseTransaction extends Model
         'remarks',
         'requirements_only',
         'substitution_details',
+        'transfer_details',
     ];
 
-    protected $hidden = ['filing_group_id', 'transaction_batch_id', 'filing_vehicle_id', 'substitution_details'];
+    protected $hidden = ['filing_group_id', 'transaction_batch_id', 'filing_vehicle_id', 'substitution_details', 'transfer_details'];
 
     protected function casts(): array
     {
@@ -47,6 +48,7 @@ class FranchiseTransaction extends Model
             'created_by' => 'integer',
             'requirements_only' => 'boolean',
             'substitution_details' => 'array',
+            'transfer_details' => 'array',
             'needs_correction' => 'boolean',
         ];
     }
@@ -81,8 +83,9 @@ class FranchiseTransaction extends Model
 
         $typeCode = $this->transaction_type;
 
-        if ($typeCode === 'amendment' && ($transfer = $this->amendment?->transfer)) {
-            if ($this->status !== 'approved' || $transfer->transfer_date === null) {
+        $transfer = $typeCode === 'amendment' || $this->transfer_details !== null ? $this->amendment?->transfer : null;
+        if ($transfer !== null || $this->transfer_details !== null) {
+            if ($this->status !== 'approved' || $transfer?->transfer_date === null) {
                 return null;
             }
 

@@ -17,6 +17,14 @@ enum TransactionType: string
 
     public const array INPUT_RULES = ['bail', 'required', 'string', 'max:24', 'regex:/\A[a-z][a-z0-9_]*\z/'];
 
+    public const array TRANSFER_FILING_TYPES = [
+        'transfer',
+        'renewal_transfer',
+        'renewal_subst_transfer',
+        'transfer_substitution',
+        'transfer_amendment',
+    ];
+
     public const array SUBSTITUTION_FILING_TYPES = [
         self::Substitution->value,
         'renewal_substitution',

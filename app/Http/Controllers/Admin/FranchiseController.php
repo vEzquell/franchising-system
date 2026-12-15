@@ -129,6 +129,9 @@ class FranchiseController extends Controller
     {
         $this->franchiseServices->update($franchise, $request->validated());
 
-        return response()->json(['message' => 'Franchise updated.']);
+        return response()->json([
+            'message' => 'Franchise updated.',
+            'record' => $franchise->only(['franchise_number', 'ttfo_number', 'status', 'recorded_status', 'date_issued', 'expiration_date']),
+        ]);
     }
 }

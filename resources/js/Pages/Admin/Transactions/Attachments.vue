@@ -12,6 +12,7 @@
         maxTotalMegabytes: { type: Number, default: 6 },
         requirements: { type: Array, default: () => [] },
         showOtherAttachments: { type: Boolean, default: true },
+        correction: Boolean,
     })
 
     const name = ref(props.defaultName)
@@ -73,8 +74,8 @@
         return true
     }
 
-    function addUpload(event) {
-        add(Array.from(event.target.files))
+    function addUpload(event, requirement = null) {
+        add(Array.from(event.target.files), requirement)
         event.target.value = ''
     }
 
@@ -90,16 +91,22 @@
 <template>
     <div class="mt-4 space-y-4 rounded-lg border border-blue-100 p-4">
         <section v-if="requirements.length" aria-label="Required documents">
-            <h3 class="font-semibold text-[#0D47A1]">Required documents</h3>
+            <h3 class="font-semibold text-[#0D47A1]">{{ correction ? 'Missing documents' : 'Required documents' }}</h3>
             <ul class="mt-2 divide-y divide-blue-50">
                 <li v-for="requirement in requirements" :key="requirement.key" class="space-y-1 py-2">
                     <div class="flex items-center justify-between gap-3">
                         <div class="min-w-0 text-sm">
                             <p class="break-words font-medium text-slate-800">{{ requirement.label }}</p>
-                            <p v-if="requiredFiles.has(requirement.key)" class="text-xs text-emerald-700">Scanned</p>
+                            <p v-if="requiredFiles.has(requirement.key)" class="break-words text-xs text-emerald-700">{{ correction ? requiredFiles.get(requirement.key).item.file.name : 'Scanned' }}</p>
+                            <p v-else-if="correction" class="text-xs text-slate-600">No file attached</p>
                         </div>
                         <div class="flex shrink-0 items-center gap-2">
                             <button v-if="requiredFiles.has(requirement.key)" type="button" class="text-xs text-red-700 underline" :aria-label="`Remove scan for ${requirement.label}`" @click="remove(requiredFiles.get(requirement.key).index)">Remove</button>
+                            <label v-if="correction" class="admin-page-button cursor-pointer focus-within:ring-2 focus-within:ring-blue-500">
+                                Upload
+                                <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="sr-only" :aria-label="`Upload ${requirement.label}`"
+                                    :disabled="files.length >= maxFiles && !requiredFiles.has(requirement.key)" @change="addUpload($event, requirement)" />
+                            </label>
                             <button type="button" :disabled="files.length >= maxFiles && !requiredFiles.has(requirement.key)" class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 px-2.5 py-1.5 text-sm text-[#0D47A1] disabled:opacity-50" :aria-label="`${requiredFiles.has(requirement.key) ? 'Rescan' : 'Scan'} ${requirement.label}`" @click="scan(requirement)">
                                 <ScanLine aria-hidden="true" class="h-4 w-4" />
                                 {{ requiredFiles.has(requirement.key) ? 'Rescan' : 'Scan' }}
@@ -114,7 +121,7 @@
         </section>
 
         <section v-if="showOtherAttachments" class="space-y-3">
-            <h3 class="font-semibold text-[#0D47A1]">Attachments</h3>
+            <h3 class="font-semibold text-[#0D47A1]">{{ correction ? 'Other documents' : 'Attachments' }}</h3>
             <div><label for="attachment-document-name" class="mb-2 block text-sm font-medium">Document name</label><input v-uppercase id="attachment-document-name" v-model="name" :maxlength="maxNameLength" placeholder="e.g. 2026 franchise certificate" class="w-full rounded-lg border border-[#90CAF9] px-3 py-2 text-sm" /></div>
             <div class="flex flex-wrap gap-3"><button type="button" :disabled="files.length >= maxFiles" class="inline-flex items-center gap-2 rounded-lg border border-[#90CAF9] px-4 py-2 text-sm text-[#0D47A1] disabled:opacity-50" @click="upload"><Upload class="h-4 w-4" /> Upload files</button><button type="button" :disabled="files.length >= maxFiles" class="inline-flex items-center gap-2 rounded-lg bg-[#2196F3] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" @click="scan()"><ScanLine class="h-4 w-4" /> Scan documents</button></div>
             <input ref="input" type="file" multiple accept=".pdf,.jpg,.jpeg,.png" class="hidden" @change="addUpload" />
