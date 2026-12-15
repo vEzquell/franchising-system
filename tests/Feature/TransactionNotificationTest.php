@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Franchise;
+use App\Notifications\TransactionActivity;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -48,6 +49,38 @@ test('transaction alerts have an independent unread count and open the linked fi
     $this->getJson($index)->assertOk()->assertJsonPath('unread', 0)->assertJsonPath('items.0.read', true);
     $this->post($open)->assertStatus(303);
     $this->actingAs($superadmin)->getJson($index)->assertOk()->assertJsonPath('unread', 1);
+});
+
+test('mark all as read updates every page of transaction alerts for the signed-in user', function () {
+    $recipient = transactionReviewer();
+    $recipient->revokePermissionTo('process transactions');
+    $otherReviewer = transactionReviewer();
+    $franchise = Franchise::create(['franchise_number' => 'SC-READ-ALL']);
+    $transaction = $franchise->transactions()->create(['transaction_type' => 'renewal', 'date_filed' => today()]);
+    $alert = fn (): TransactionActivity => new TransactionActivity($transaction->id, 'New transaction filed', 'Renewal · SC-READ-ALL', $otherReviewer->name);
+
+    foreach (range(1, 16) as $index) {
+        $recipient->notifyNow($alert());
+    }
+    $otherReviewer->notifyNow($alert());
+    $readAt = now()->subDay()->toDateTimeString();
+    $alreadyRead = $recipient->notifications()->create(['id' => fake()->uuid(), 'type' => TransactionActivity::TYPE, 'data' => $alert()->toDatabase($recipient), 'read_at' => $readAt]);
+    $otherAlert = $recipient->notifications()->create(['id' => fake()->uuid(), 'type' => 'other-alert', 'data' => []]);
+
+    $index = route('transactions.notifications.index');
+    $readAll = route('transactions.notifications.read-all');
+    $this->postJson($readAll)->assertUnauthorized();
+    $this->actingAs($recipient)->getJson($index)->assertJsonPath('unread', 16)->assertJsonPath('has_more', true);
+
+    $this->postJson($readAll)->assertNoContent();
+
+    $this->getJson(route('transactions.notifications.index', ['page' => 2]))->assertOk()
+        ->assertJsonPath('unread', 0)->assertJsonCount(2, 'items')
+        ->assertJsonPath('items.0.read', true)->assertJsonPath('items.1.read', true);
+    expect($recipient->unreadNotifications()->where('type', TransactionActivity::TYPE)->count())->toBe(0);
+    expect($alreadyRead->fresh()->read_at->toDateTimeString())->toBe($readAt);
+    expect($otherAlert->fresh()->read_at)->toBeNull();
+    expect($otherReviewer->unreadNotifications()->count())->toBe(1);
 });
 
 test('the notifications migration brings forward open corrections', function () {
@@ -117,5 +150,8 @@ test('filers and independent reviewers receive alerts as a correction goes back 
     $this->patchJson($status, ['status' => 'approved'])->assertOk();
     $this->actingAs($secondReviewer)->patchJson($status, ['status' => 'approved'])->assertOk();
     $this->actingAs($filer)->getJson($index)->assertJsonPath('unread', 4)
+        ->assertJsonFragment(['title' => 'Transaction endorsed', 'actor' => $secondReviewer->name]);
+    $this->actingAs($secondReviewer)->patchJson(protectedRecordRoute('transactions.approve', $transaction), transactionApprovalDetails($transaction))->assertOk();
+    $this->actingAs($filer)->getJson($index)->assertJsonPath('unread', 5)
         ->assertJsonFragment(['title' => 'Transaction approved', 'actor' => $secondReviewer->name]);
 });

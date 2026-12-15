@@ -6,37 +6,36 @@
     import ReportFields from './ReportFields.vue'
     import Attachments from './Attachments.vue'
     import RenewalDetails from './RenewalDetails.vue'
+    import Field from './Field.vue'
+    import { transactionTypes } from './transactionTypes'
 
     const open = defineModel('open', { type: Boolean, default: false })
     const props = defineProps({
         initialFranchise: { type: Object, default: null },
         attachmentLimits: { type: Object, required: true },
     })
-    const transactionTypes = [
-        { value: 'renewal', label: 'Renewal' },
-        { value: 'substitution', label: 'Substitution' },
-        { value: 'transfer', label: 'Transfer' },
-        { value: 'amendment', label: 'Amendment' },
-        { value: 'sticker', label: 'Sticker' },
-        { value: 'renewal_transfer', label: 'Renewal & Transfer', types: ['renewal', 'transfer'] },
-        { value: 'renewal_amendment', label: 'Renewal & Amendment', types: ['renewal', 'amendment'] },
-        { value: 'renewal_substitution', label: 'Renewal & Substitution', types: ['renewal', 'substitution'] },
-        { value: 'transfer_amendment', label: 'Transfer & Amendment', types: ['transfer', 'amendment'] },
-        { value: 'transfer_substitution', label: 'Transfer & Substitution', types: ['transfer', 'substitution'] },
-        { value: 'substitution_amendment', label: 'Substitution & Amendment', types: ['substitution', 'amendment'] },
-        { value: 'renewal_subst_transfer', label: 'Renewal, Substitution & Transfer', types: ['renewal', 'substitution', 'transfer'] },
-        { value: 'renewal_subst_amendment', label: 'Renewal, Substitution & Amendment', types: ['renewal', 'substitution', 'amendment'] },
-    ]
+
+    const defaultRemarks = {
+        renewal: 'Extension of MTOP Validity',
+        renewal_transfer: 'Extension of MTOP Validity & Transfer of Franchise',
+        renewal_amendment: 'Extension of MTOP Validity & Amendment of Franchise',
+        renewal_substitution: 'Extension of MTOP Validity & Substitution of Unit',
+        transfer: 'Transfer of Franchise',
+        substitution: 'Substitution of Unit',
+        amendment: 'Amendment of Franchise',
+        sticker: 'Sticker Application',
+        renewal_subst_transfer: 'Extension of MTOP Validity, Substitution of Unit & Transfer of Franchise',
+        renewal_subst_amendment: 'Extension of MTOP Validity, Amendment of Franchise & Substitution of Unit',
+        transfer_substitution: 'Substitution of Unit & Transfer of Franchise',
+        transfer_amendment: 'Amendment of Franchise & Transfer of Franchise',
+        substitution_amendment: 'Amendment of Franchise & Substitution of Unit',
+    }
 
     const attachment_requirements = {
         renewal: [
-            'mtop_application_form',
-            'cedula',
-            'probational_authority',
-            'inspection_form',
-            'certificate_of_roadworthiness',
             'original_franchise_certificate',
-            'LTO_OR_CR',
+            'LTO_OR_CR_Authorization',
+            'cedula',
             'brgy_certificate',
             'toda_certificate',
             'police_clearance',
@@ -49,9 +48,9 @@
             'picture_of_garage',
         ],
         sticker: [
-            'sticker_application_form',
-            'inspection_form',
-            'original_franchise_certificate',
+            // 'sticker_application_form',
+            // 'inspection_form',
+            // 'original_franchise_certificate',
             'LTO_OR_CR_Authorization',
             'cedula',
             'toda_certificate',
@@ -59,22 +58,23 @@
             'government_id',
         ],
         transfer: [
-            'application_form',
-            'original_franchise_certificate',
-            'probational_authority',
-            'inspection_form',
-            'certificate_of_roadworthiness',
+            // 'application_form',
+            // 'original_franchise_certificate',
+            // 'probational_authority',
+            // 'inspection_form',
+            // 'certificate_of_roadworthiness',
             'LTO_OR_CR',
             'valid_government_id_previous_owner',
             'deed_of_conveyance',
         ],
         substitution: [
-            'application_form',
-            'original_franchise_certificate',
-            'probational_authority',
-            'inspection_form',
-            'certificate_of_roadworthiness',
+            // 'application_form',
+            // 'original_franchise_certificate',
+            // 'probational_authority',
+            // 'inspection_form',
+            // 'certificate_of_roadworthiness',
             'LTO_OR_CR_Authorization',
+            'deed_of_conveyance',
             'insurance_policy',
             '4_sides_photo_of_vehicle',
         ],
@@ -93,10 +93,25 @@
     const reportFields = ref({})
     const renewalDetails = ref(null)
     const renewalFields = ref({})
+    const substitutionFields = ref({})
+    const replacementFields = [
+        { key: 'make_type', label: 'Make / model' },
+        { key: 'motor_number', label: 'Engine number' },
+        { key: 'chassis_number', label: 'Chassis number' },
+        { key: 'plate_number', label: 'Plate number' },
+        { key: 'mv_file_no', label: 'MV File No.', optional: true },
+        { key: 'conveyance', label: 'Conveyance', optional: true },
+    ]
     const loadingRenewal = ref(false)
     const renewalError = ref('')
-    const isRenewal = computed(() => selectedTypeValue.value === 'renewal')
-    const renewalFranchiseId = computed(() => open.value && isRenewal.value ? franchise.value?.id : null)
+    const includesRenewal = computed(() => selectedTypeValue.value === 'renewal' || selectedType.value?.types?.includes('renewal'))
+    const includesSubstitution = computed(() => selectedTypeValue.value === 'substitution' || selectedType.value?.types?.includes('substitution'))
+    const needsFilingDetails = computed(() => includesRenewal.value || includesSubstitution.value)
+    const detailsFranchiseId = computed(() => open.value && needsFilingDetails.value ? franchise.value?.id : null)
+    const previousVehicleOptions = computed(() => (renewalDetails.value?.vehicles ?? []).map(vehicle => ({
+        value: vehicle.id,
+        label: [vehicle.make_type, vehicle.plate_number, vehicle.motor_number].filter(Boolean).join(' · ') || 'Vehicle with no identifying details',
+    })))
     let renewalRequest
     const errors = ref({})
     const errorMessage = ref('')
@@ -118,15 +133,17 @@
         return requirement.replaceAll('_', ' ').replace(/\b[a-z]/g, letter => letter.toUpperCase())
     }
 
-    async function loadRenewalDetails() {
+    async function loadFilingDetails(preserveFields = false) {
         renewalRequest?.abort()
+        const previousVehicles = renewalDetails.value?.vehicles
         renewalDetails.value = null
-        renewalFields.value = { ttfo_number: '', plate_number: '', mv_file_no: '' }
-        errors.value = Object.fromEntries(Object.entries(errors.value).filter(([field]) => !field.startsWith('filings.0.renewal_details.')))
+        if (!preserveFields) renewalFields.value = { ttfo_number: '', plate_number: '', mv_file_no: '' }
+        substitutionFields.value.previous_vehicle_id = ''
+        errors.value = Object.fromEntries(Object.entries(errors.value).filter(([field]) => !field.startsWith('filings.0.renewal_details.') && field !== 'filings.0.substitution_details.previous_vehicle_id'))
         renewalError.value = ''
         loadingRenewal.value = false
 
-        const franchiseId = renewalFranchiseId.value
+        const franchiseId = detailsFranchiseId.value
         if (!franchiseId) return
 
         const request = new AbortController()
@@ -134,15 +151,35 @@
         loadingRenewal.value = true
         try {
             const { data } = await http.get(route('transactions.renewal-details', franchiseId), { signal: request.signal })
-            if (!request.signal.aborted) renewalDetails.value = data
+            if (!request.signal.aborted) {
+                if (preserveFields && (data.vehicles.length !== 1 || data.vehicles[0].edit_id !== previousVehicles?.[0]?.edit_id)) {
+                    renewalFields.value.plate_number = ''
+                    renewalFields.value.mv_file_no = ''
+                }
+                renewalDetails.value = data
+                substitutionFields.value.previous_vehicle_id = data.vehicles.length === 1 ? data.vehicles[0].id : ''
+                franchise.value = { ...franchise.value, franchise_number: data.franchise.franchise_number }
+            }
         } catch {
-            if (!request.signal.aborted) renewalError.value = 'Unable to load the current renewal details.'
+            if (!request.signal.aborted) renewalError.value = 'Unable to load the current franchise and vehicle details.'
         } finally {
             if (!request.signal.aborted) loadingRenewal.value = false
         }
     }
 
-    watch(renewalFranchiseId, loadRenewalDetails)
+    function refreshEditedRenewalDetails(section) {
+        if (section === 'franchise') renewalFields.value.ttfo_number = ''
+        if (section === 'vehicle') {
+            renewalFields.value.plate_number = ''
+            renewalFields.value.mv_file_no = ''
+        }
+        loadFilingDetails(true)
+    }
+
+    watch(detailsFranchiseId, () => {
+        substitutionFields.value = {}
+        loadFilingDetails()
+    })
     onBeforeUnmount(() => renewalRequest?.abort())
 
     watch(requiredAttachments, requirements => {
@@ -179,7 +216,7 @@
         if (openingTypeDialog) {
             const typeValue = selectedType.value?.value
             if (!typeValue) return
-            reportFields.value[typeValue] ??= { remarks: '' }
+            reportFields.value[typeValue] ??= { remarks: defaultRemarks[typeValue] ?? '' }
         }
         step.value = destination
         await nextTick()
@@ -212,7 +249,7 @@
             await goToStep(step.value + 1)
             return
         }
-        if (!franchise.value || (isRenewal.value && !renewalDetails.value)) return
+        if (!franchise.value || (needsFilingDetails.value && !renewalDetails.value)) return
         errors.value = {}
         errorMessage.value = ''
         const payload = new FormData()
@@ -222,15 +259,25 @@
         Object.entries(reportFields.value[selectedType.value.value]).forEach(([field, value]) => {
             payload.append(`${prefix}[${field}]`, value)
         })
-        if (isRenewal.value && renewalDetails.value.can_edit_missing) {
+        if (includesRenewal.value && renewalDetails.value.can_edit_missing) {
             const { ttfo_number, plate_number, mv_file_no } = renewalFields.value
-            const fields = { ttfo_number: ttfo_number.trim(), plate_number: plate_number.trim(), mv_file_no: mv_file_no.trim() }
+            const currentVehicle = renewalDetails.value.vehicles.length === 1 ? renewalDetails.value.vehicles[0] : null
+            const fields = {
+                ttfo_number: renewalDetails.value.franchise.ttfo_number?.trim() ? '' : ttfo_number.trim(),
+                plate_number: currentVehicle && !currentVehicle.plate_number?.trim() ? plate_number.trim() : '',
+                mv_file_no: currentVehicle && !currentVehicle.mv_file_no?.trim() ? mv_file_no.trim() : '',
+            }
 
             for (const [field, value] of Object.entries(fields)) {
                 if (value) payload.append(`${prefix}[renewal_details][${field}]`, value)
             }
             if (fields.plate_number || fields.mv_file_no) {
-                payload.append(`${prefix}[renewal_details][vehicle_id]`, renewalDetails.value.vehicles[0].id)
+                payload.append(`${prefix}[renewal_details][vehicle_id]`, currentVehicle.id)
+            }
+        }
+        if (includesSubstitution.value) {
+            for (const [field, value] of Object.entries(substitutionFields.value)) {
+                if (value?.trim()) payload.append(`${prefix}[substitution_details][${field}]`, value.trim())
             }
         }
         files.value.forEach(({ document_name, file }, index) => {
@@ -307,12 +354,29 @@
                 </header>
                 <fieldset ref="typePanel" tabindex="-1" :disabled="saving" class="space-y-4 px-5 sm:px-6">
                     <p v-if="errorMessage" role="alert" class="rounded-xl bg-red-50 p-3 text-sm text-red-700">{{ errorMessage }}</p>
-                    <template v-if="isRenewal">
-                        <p v-if="loadingRenewal" role="status" class="text-sm text-slate-600">Loading renewal details...</p>
+                    <template v-if="needsFilingDetails">
+                        <p v-if="loadingRenewal" role="status" class="text-sm text-slate-600">Loading franchise and vehicle details...</p>
                         <p v-else-if="renewalError" role="alert" class="text-sm text-red-700">{{ renewalError }}</p>
-                        <RenewalDetails v-else-if="renewalDetails" v-model="renewalFields" :details="renewalDetails" :errors="activeFieldErrors" />
-                        <button v-if="renewalError || Object.keys(activeFieldErrors).some(field => field.startsWith('renewal_details.'))" type="button" class="text-sm font-semibold text-[#0D47A1] underline" @click="loadRenewalDetails">Refresh renewal details</button>
+                        <RenewalDetails
+                            v-else-if="includesRenewal && renewalDetails"
+                            v-model="renewalFields"
+                            :details="renewalDetails"
+                            :errors="activeFieldErrors"
+                            :franchise-reference="franchise.id"
+                            :disabled="saving"
+                            @saved="refreshEditedRenewalDetails"
+                        />
+                        <button v-if="renewalError || activeFieldErrors['substitution_details.previous_vehicle_id'] || Object.keys(activeFieldErrors).some(field => field.startsWith('renewal_details.'))" type="button" class="text-sm font-semibold text-[#0D47A1] underline" @click="loadFilingDetails()">Refresh franchise and vehicle details</button>
                     </template>
+                    <fieldset v-if="includesSubstitution && renewalDetails" class="space-y-3 rounded-xl border border-blue-100 p-4">
+                        <legend class="px-1 text-sm font-semibold text-slate-800">Replacement unit</legend>
+                        <Field v-if="previousVehicleOptions.length" v-model="substitutionFields.previous_vehicle_id" name="substitution_details.previous_vehicle_id" label="Unit to replace" :options="previousVehicleOptions" :errors="activeFieldErrors" required />
+                        <p v-else class="text-sm text-slate-600">No current unit is recorded for this franchise.</p>
+                        <p v-if="activeFieldErrors.substitution_details" role="alert" class="text-sm text-red-600">{{ activeFieldErrors.substitution_details }}</p>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <Field v-for="field in replacementFields" :key="field.key" v-model="substitutionFields[field.key]" :name="`substitution_details.${field.key}`" :label="field.label" :errors="activeFieldErrors" :required="!field.optional" />
+                        </div>
+                    </fieldset>
                     <ReportFields v-model="reportFields[selectedType.value]" prefix="filing-report" :errors="activeFieldErrors" />
                     <Attachments
                         v-if="requiredAttachments.length"
@@ -327,7 +391,7 @@
                 </fieldset>
                 <footer class="flex flex-wrap justify-end gap-2 border-t border-blue-100 bg-slate-50 px-5 py-4 sm:px-6">
                     <button type="button" :disabled="saving" class="admin-page-button" @click="goToStep(step - 1)">Back</button>
-                    <button type="submit" :disabled="saving || (isRenewal && !renewalDetails)" class="admin-primary-button">
+                    <button type="submit" :disabled="saving || (needsFilingDetails && !renewalDetails)" class="admin-primary-button">
                         {{ saving ? 'Saving...' : 'Submit transaction' }}
                     </button>
                 </footer>

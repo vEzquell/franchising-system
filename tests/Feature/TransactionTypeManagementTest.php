@@ -61,6 +61,14 @@ test('transaction creation accepts custom type text and rejects invalid values',
     expect($franchise->fresh()->expiration_date->toDateString())->toBe('2026-01-10');
 });
 
+test('a combined transaction type with no filings has an empty batch report', function () {
+    $this->actingAs($this->staff)
+        ->getJson(route('transactions.report.index', ['type' => 'renewal_subst_transfer']))
+        ->assertOk()
+        ->assertJsonPath('report.transaction_count', 0)
+        ->assertJsonCount(0, 'report.data');
+});
+
 test('the filing form can submit a new dropdown value and report it', function () {
     $franchise = Franchise::create(['franchise_number' => 'F-CUSTOM-FILING']);
     $payload = [

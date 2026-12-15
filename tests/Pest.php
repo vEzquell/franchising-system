@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TransactionType;
 use App\Models\FranchiseOwnership;
 use App\Models\FranchiseTransaction;
 use App\Models\User;
@@ -79,12 +80,48 @@ function approveTransaction(TestCase $test, FranchiseTransaction $transaction, ?
     $finalReviewer ??= transactionReviewer();
     $url = protectedRecordRoute('transactions.status.update', $transaction);
     $test->actingAs(transactionReviewer())->patchJson($url, ['status' => 'approved'])->assertOk();
-    $test->actingAs($finalReviewer)->patchJson($url, ['status' => 'approved'])->assertOk();
+    $test->actingAs(transactionReviewer())->patchJson($url, ['status' => 'approved'])->assertOk();
+    if ($transaction->transaction_batch_id !== null) {
+        endorseTransactionBatch($test, $transaction);
+    }
+    $test->actingAs($finalReviewer)->patchJson(protectedRecordRoute('transactions.approve', $transaction), transactionApprovalDetails($transaction))->assertOk();
     if ($original instanceof User) {
         $test->actingAs($original);
     }
 
     return $finalReviewer;
+}
+
+function endorseTransactionBatch(TestCase $test, FranchiseTransaction $transaction): void
+{
+    $batch = DB::table('transaction_batches')->where('id', $transaction->transaction_batch_id)->sole();
+    auth()->user()->givePermissionTo(Permission::findOrCreate('submit indorsement', 'web'));
+
+    $test->patchJson(route('transactions.report.endorse'), [
+        'type' => $batch->transaction_type,
+        'batch' => $batch->number,
+        'transaction_count' => FranchiseTransaction::query()->where('transaction_batch_id', $batch->id)->count(),
+    ])->assertOk();
+}
+
+function transactionApprovalDetails(FranchiseTransaction $transaction): array
+{
+    $franchise = $transaction->franchise;
+    $issueDate = $transaction->certificate_issue_date ?? $transaction->renewal?->renewal_date
+        ?? $transaction->substitution?->substitution_date ?? $franchise->date_issued ?? today();
+    $expiration = $transaction->renewal?->new_expiration_date ?? $franchise->expiration_date;
+    if ($expiration && in_array($transaction->transaction_type, TransactionType::RENEWAL_FILING_TYPES, true) && $transaction->renewal === null) {
+        $expiration = $expiration->copy()->addYear();
+    }
+
+    return [
+        'ttfo_number' => $franchise->ttfo_number ?? '00-123',
+        'date_issued' => $issueDate->toDateString(),
+        'expiration_date' => ($expiration ?? $issueDate->copy()->addYear())->toDateString(),
+        'sp_resolution_number' => '2026-001',
+        'sp_resolution_approved_date' => today()->toDateString(),
+        'entered_and_controlled_date' => today()->toDateString(),
+    ];
 }
 
 function recordReference(Model $record): string

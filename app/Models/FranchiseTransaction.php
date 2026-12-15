@@ -28,9 +28,10 @@ class FranchiseTransaction extends Model
         'approved_by',
         'remarks',
         'requirements_only',
+        'substitution_details',
     ];
 
-    protected $hidden = ['filing_group_id', 'transaction_batch_id', 'filing_vehicle_id'];
+    protected $hidden = ['filing_group_id', 'transaction_batch_id', 'filing_vehicle_id', 'substitution_details'];
 
     protected function casts(): array
     {
@@ -40,8 +41,12 @@ class FranchiseTransaction extends Model
             'approved_at' => 'datetime',
             'first_approved_at' => 'datetime',
             'first_approved_by' => 'integer',
+            'second_approved_at' => 'datetime',
+            'endorsed_at' => 'datetime',
+            'approval_details' => 'array',
             'created_by' => 'integer',
             'requirements_only' => 'boolean',
+            'substitution_details' => 'array',
             'needs_correction' => 'boolean',
         ];
     }
@@ -51,7 +56,7 @@ class FranchiseTransaction extends Model
     {
         $statuses = match ($this->status) {
             'pending' => ['under_review', 'approved', 'rejected', 'cancelled'],
-            'under_review' => ['approved', 'rejected', 'cancelled'],
+            'under_review', 'first_approved' => ['approved', 'rejected', 'cancelled'],
             default => [],
         };
 
@@ -140,9 +145,19 @@ class FranchiseTransaction extends Model
         return $this->belongsTo(User::class, 'first_approved_by');
     }
 
+    public function secondApprover(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'second_approved_by');
+    }
+
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function endorser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'endorsed_by');
     }
 
     public function renewal(): HasOne

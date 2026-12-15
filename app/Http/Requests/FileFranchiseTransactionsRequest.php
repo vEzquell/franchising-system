@@ -34,16 +34,27 @@ class FileFranchiseTransactionsRequest extends FormRequest
      */
     public function rules(): array
     {
+        $substitutionTypes = implode(',', TransactionType::SUBSTITUTION_FILING_TYPES);
+        $requiresReplacement = 'required_if:filings.*.transaction_type,'.$substitutionTypes;
+
         return [
             'franchise_id' => ['required', 'integer', 'exists:franchises,id'],
             'filings' => ['required', 'array', 'list', 'min:1'],
-            'filings.*' => ['required', 'array:transaction_type,attachments,remarks,renewal_details'],
+            'filings.*' => ['required', 'array:transaction_type,attachments,remarks,renewal_details,substitution_details'],
             'filings.*.transaction_type' => [...TransactionType::INPUT_RULES, 'distinct'],
-            'filings.*.renewal_details' => ['sometimes', 'prohibited_unless:filings.*.transaction_type,renewal', 'array:ttfo_number,plate_number,mv_file_no,vehicle_id'],
+            'filings.*.renewal_details' => ['sometimes', 'prohibited_unless:filings.*.transaction_type,'.implode(',', TransactionType::RENEWAL_FILING_TYPES), 'array:ttfo_number,plate_number,mv_file_no,vehicle_id'],
             'filings.*.renewal_details.ttfo_number' => ['nullable', 'string', 'max:50'],
             'filings.*.renewal_details.plate_number' => ['nullable', 'string', 'max:20'],
             'filings.*.renewal_details.mv_file_no' => ['nullable', 'string', 'max:50'],
             'filings.*.renewal_details.vehicle_id' => ['required_with:filings.*.renewal_details.plate_number,filings.*.renewal_details.mv_file_no', 'nullable', 'string', 'max:512'],
+            'filings.*.substitution_details' => [$requiresReplacement, 'prohibited_unless:filings.*.transaction_type,'.$substitutionTypes, 'array:previous_vehicle_id,make_type,plate_number,motor_number,chassis_number,mv_file_no,conveyance'],
+            'filings.*.substitution_details.previous_vehicle_id' => ['nullable', 'string', 'max:512'],
+            'filings.*.substitution_details.make_type' => [$requiresReplacement, 'string', 'max:50'],
+            'filings.*.substitution_details.plate_number' => [$requiresReplacement, 'string', 'max:20'],
+            'filings.*.substitution_details.motor_number' => [$requiresReplacement, 'string', 'max:100'],
+            'filings.*.substitution_details.chassis_number' => [$requiresReplacement, 'string', 'max:100'],
+            'filings.*.substitution_details.mv_file_no' => ['nullable', 'string', 'max:50'],
+            'filings.*.substitution_details.conveyance' => ['nullable', 'string', 'max:191'],
             'filings.*.remarks' => ['nullable', 'string', 'max:5000'],
             'filings.*.attachments' => ['sometimes', 'array', 'list', 'max:'.self::MAX_ATTACHMENTS],
             'filings.*.attachments.*' => ['required', 'array:document_name,file'],

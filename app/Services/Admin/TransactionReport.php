@@ -17,7 +17,7 @@ class TransactionReport
 {
     public const HEADINGS = ['No.', 'Name', 'SC No.', 'TTFO No.', 'Plate No.', 'MV File No.', 'Remarks'];
 
-    public const BATCH_SIZE = 50;
+    public const BATCH_SIZE = 100;
 
     /** The caller keeps the first batch locked until its filings have been saved. */
     public function allocateBatch(string $type): int
@@ -33,7 +33,7 @@ class TransactionReport
         $latest = DB::table('transaction_batches')->where('transaction_type', $type)
             ->orderByDesc('number')->lockForUpdate()->first();
 
-        if ($latest->submitted_at === null && $this->lockedFilingCount($latest->id) < self::BATCH_SIZE) {
+        if ($latest->submitted_at === null && $latest->endorsed_at === null && $this->lockedFilingCount($latest->id) < self::BATCH_SIZE) {
             return $latest->id;
         }
 
@@ -48,6 +48,15 @@ class TransactionReport
     private function lockedFilingCount(int $batchId): int
     {
         return FranchiseTransaction::query()->where('transaction_batch_id', $batchId)->lockForUpdate()->pluck('id')->count();
+    }
+
+    /** @return list<int> */
+    public function batchNumbers(string $type): array
+    {
+        return DB::table('transaction_batches')
+            ->when($type !== '', fn ($query) => $query->where('transaction_type', $type))
+            ->distinct()->orderBy('number')->pluck('number')
+            ->map(fn ($number): int => (int) $number)->all();
     }
 
     /** @return list<array{value: string, label: string, workflow: string}> */
@@ -95,7 +104,7 @@ class TransactionReport
     }
 
     /**
-     * @return array{current_page: int, last_page: int, total: int, transaction_count: int, type_label: string, batch_status: ?string, submitted_at: ?string, submitted_by: ?string, transactions: Collection<int, FranchiseTransaction>}
+     * @return array{current_page: int, last_page: int, total: int, transaction_count: int, type_label: string, batch_status: ?string, endorsed_at: ?string, can_endorse: bool, submitted_at: ?string, submitted_by: ?string, transactions: Collection<int, FranchiseTransaction>}
      */
     public function batch(string $type, int $number, string $status): array
     {
@@ -105,6 +114,7 @@ class TransactionReport
 
         $transactions = $batch === null ? new Collection : $this->query($batch->id)->get();
         $submitted = $batch?->submitted_at !== null;
+        $endorsed = $batch?->endorsed_at !== null;
 
         return [
             'current_page' => $number,
@@ -112,11 +122,29 @@ class TransactionReport
             'total' => FranchiseTransaction::query()->where('transaction_type', $type)->whereNotNull('transaction_batch_id')->count(),
             'transaction_count' => $transactions->count(),
             'type_label' => $batch?->transaction_type_name ?? TransactionType::tryFrom($type)?->label() ?? Str::headline($type),
-            'batch_status' => $batch === null ? null : ($submitted ? 'submitted' : 'open'),
+            'batch_status' => match (true) {
+                $batch === null => null,
+                $submitted => 'submitted',
+                $endorsed => 'endorsed',
+                default => 'open',
+            },
+            'endorsed_at' => $endorsed ? Carbon::parse($batch->endorsed_at)->toISOString() : null,
+            'can_endorse' => ! $endorsed && self::canEndorse($transactions),
             'submitted_at' => $submitted ? Carbon::parse($batch->submitted_at)->toISOString() : null,
             'submitted_by' => $batch?->submitted_by === null ? null : DB::table('users')->where('id', $batch->submitted_by)->value('name'),
             'transactions' => $status === '' ? $transactions : $transactions->where('status', $status)->values(),
         ];
+    }
+
+    /** @param Collection<int, FranchiseTransaction> $transactions */
+    public static function canEndorse(Collection $transactions): bool
+    {
+        return $transactions->contains('status', 'ready_to_endorse')
+            && $transactions->every(fn (FranchiseTransaction $transaction): bool => match ($transaction->status) {
+                'ready_to_endorse' => $transaction->first_approved_at !== null && $transaction->second_approved_at !== null,
+                'endorsed', 'approved' => true,
+                default => false,
+            });
     }
 
     /** @return Builder<FranchiseTransaction> */
@@ -130,7 +158,7 @@ class TransactionReport
             ->orderByDesc('started_at')->orderByDesc('id')->limit(1);
 
         return FranchiseTransaction::query()
-            ->select(['id', 'franchise_id', 'status', 'remarks'])
+            ->select(['id', 'franchise_id', 'status', 'remarks', 'substitution_details', 'first_approved_at', 'second_approved_at'])
             ->addSelect(['filing_owner_id' => $owner])->withFilingVehicleId()
             ->with([
                 'franchise:id,franchise_number,ttfo_number',
@@ -165,7 +193,7 @@ class TransactionReport
             'sc_number' => $transaction->franchise?->franchise_number ?? '',
             'ttfo_number' => $transaction->franchise?->ttfo_number ?? '',
             'plate_number' => $plate ?? '',
-            'mv_file_number' => $vehicle?->mv_file_no ?? '',
+            'mv_file_number' => $transaction->substitution_details['new_vehicle']['mv_file_no'] ?? $vehicle?->mv_file_no ?? '',
             'remarks' => $transaction->remarks ?? '',
         ];
     }

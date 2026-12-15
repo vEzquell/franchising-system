@@ -13,6 +13,8 @@ Route::get('/franchise', [FranchiseController::class, 'index'])
     ->name('franchise.index');
 Route::get('/franchise/{franchise}/details', [FranchiseController::class, 'details'])
     ->middleware('can:view franchise')->name('franchise.details');
+Route::patch('/franchise/{franchise}/details', [FranchiseController::class, 'update'])
+    ->middleware('can:view franchise')->name('franchise.details.update');
 Route::get('/franchise/{franchise}/details/ownerships', [FranchiseController::class, 'previousOwnerships'])
     ->middleware(['can:view franchise', 'can:view ownerships'])->name('franchise.details.ownerships');
 Route::patch('/franchise/{franchise}/details/owners/{ownership}', [OwnerController::class, 'updateCurrent'])

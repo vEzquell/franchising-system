@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\TransactionType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\FileFranchiseTransactionsRequest;
 use App\Http\Requests\StoreFranchiseTransactionRequest;
 use App\Models\Attachment;
 use App\Models\Franchise;
 use App\Models\FranchiseOwner;
+use App\Models\FranchiseOwnership;
 use App\Models\FranchiseTransaction;
 use App\Models\Vehicle;
 use App\Services\Admin\FranchiseServices;
@@ -30,32 +32,46 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FranchiseTransactionController extends Controller
 {
-    private const STATUSES = ['pending', 'under_review', 'approved', 'rejected', 'cancelled'];
+    private const STATUSES = ['pending', 'under_review', 'first_approved', 'ready_to_endorse', 'endorsed', 'approved', 'rejected', 'cancelled'];
 
     public function __construct(private readonly RecordReference $references) {}
 
-    public function show(Request $request, FranchiseTransaction $transaction, TransactionCorrectionService $corrections): JsonResponse
+    public function show(Request $request, FranchiseTransaction $transaction, TransactionCorrectionService $corrections, FranchiseServices $franchises): JsonResponse
     {
+        $reviewer = $request->user();
+        $showOwnerContacts = $reviewer->can('view franchise') && $reviewer->can('view owners');
+        $renewalOwner = $showOwnerContacts ? 'renewal.owner' : 'renewal.owner:id,first_name,middle_name,last_name,suffix';
         $transaction = FranchiseTransaction::query()->withFilingVehicleId()->with([
-            'franchise', 'creator:id,name', 'processor:id,name', 'firstApprover:id,name', 'approver:id,name',
+            'franchise', 'creator:id,name', 'processor:id,name', 'firstApprover:id,name', 'secondApprover:id,name', 'endorser:id,name', 'approver:id,name',
             'vehicleDetails.vehicle', 'filingVehicle:id,make_type,plate_number,mv_file_no,motor_number,chassis_number',
-            'attachments', 'renewal.owner', 'substitution.previousVehicle', 'substitution.newVehicle',
+            'attachments', $renewalOwner, 'substitution.previousVehicle', 'substitution.newVehicle',
             'amendment.changes', 'amendment.transfer',
         ])->findOrFail($transaction->id);
 
-        $reviewer = $request->user();
+        $currentOwners = $transaction->franchise === null ? [] : $franchises->currentOwnerships(
+            $transaction->franchise,
+            showContacts: $showOwnerContacts,
+            showDocuments: false,
+            showTransactionDocuments: false,
+        )->pluck('owner')->filter()->values()->map($this->references->serialize(...))->all();
         $canProcess = $reviewer->can('process transactions');
         $correction = $corrections->latest($transaction, $this->references);
 
         return response()->json([
-            'transaction' => $this->references->serialize($transaction),
+            'transaction' => [
+                ...$this->references->serialize($transaction),
+                'current_owners' => $currentOwners,
+                'substitution_details' => $transaction->substitution_details === null
+                    ? null : Arr::only($transaction->substitution_details, ['previous_vehicle', 'new_vehicle']),
+            ],
             'releases_sticker' => $transaction->releasesSticker(),
             'next_statuses' => $canProcess ? $transaction->nextStatuses($reviewer) : [],
+            'can_approve' => $canProcess && $transaction->status === 'endorsed',
             'review_restriction' => $canProcess && $transaction->nextStatuses() !== [] ? $transaction->reviewRestriction($reviewer) : null,
             'can_edit_report_fields' => $canProcess,
             'correction' => $correction,
             'can_resubmit_correction' => $transaction->status === 'rejected' && ($correction['open'] ?? false) && $transaction->created_by === $reviewer->id,
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function updateReportFields(Request $request, FranchiseTransaction $transaction): JsonResponse
@@ -70,7 +86,7 @@ class FranchiseTransactionController extends Controller
 
     public function batchReport(Request $request, TransactionReport $report): JsonResponse
     {
-        $filters = $this->reportFilters($request, $report);
+        $filters = $this->reportFilters($request);
         $batch = $report->batch($filters['type'], (int) ($filters['batch'] ?? 1), $filters['status'] ?? '');
         $rows = Arr::pull($batch, 'transactions')->map(fn (FranchiseTransaction $transaction) => [
             'id' => $this->references->encrypt($transaction->getTable(), $transaction->id),
@@ -87,7 +103,7 @@ class FranchiseTransactionController extends Controller
 
     public function submitBatch(Request $request, TransactionReport $report): JsonResponse
     {
-        $filters = $this->reportFilters($request, $report);
+        $filters = $this->reportFilters($request);
         $data = $request->validate([
             'transaction_count' => ['required', 'integer', 'min:1', 'max:'.TransactionReport::BATCH_SIZE],
         ]);
@@ -97,9 +113,21 @@ class FranchiseTransactionController extends Controller
         return response()->json(['message' => 'Batch marked as submitted.']);
     }
 
+    public function endorseBatch(Request $request, FranchiseTransactionService $service): JsonResponse
+    {
+        $filters = $this->reportFilters($request);
+        $data = $request->validate([
+            'transaction_count' => ['required', 'integer', 'min:1', 'max:'.TransactionReport::BATCH_SIZE],
+        ]);
+
+        $service->endorseBatch($filters['type'], (int) ($filters['batch'] ?? 1), (int) $data['transaction_count'], $request->user());
+
+        return response()->json(['message' => 'Batch endorsed. Its transactions are ready for final approval.']);
+    }
+
     public function exportReport(Request $request, string $format, TransactionReport $report, TransactionReportExport $export): HttpResponse
     {
-        $filters = $this->reportFilters($request, $report);
+        $filters = $this->reportFilters($request);
         $status = $filters['status'] ?? '';
         $batch = $report->batch($filters['type'], (int) ($filters['batch'] ?? 1), $status);
         $rows = $report->exportRows($batch['transactions']);
@@ -117,19 +145,20 @@ class FranchiseTransactionController extends Controller
 
         $title = $batch['type_label'].' Transactions';
         $subtitle = 'Batch '.$batch['current_page'].' of '.$batch['last_page'].' | '.($status !== '' ? ucfirst(str_replace('_', ' ', $status)) : 'All statuses');
+        $disposition = $request->boolean('preview') ? 'inline' : 'attachment';
 
         return response($export->pdf($title, $subtitle, $rows), 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Content-Disposition' => $disposition.'; filename="'.$filename.'"',
             'Cache-Control' => 'private, no-store',
         ]);
     }
 
     /** @return array{type: string, batch?: int|numeric-string, status?: ?string} */
-    private function reportFilters(Request $request, TransactionReport $report): array
+    private function reportFilters(Request $request): array
     {
         return $request->validate([
-            'type' => ['bail', 'required', 'string', Rule::in(array_column($report->types(), 'value'))],
+            'type' => TransactionType::INPUT_RULES,
             'batch' => ['sometimes', 'integer', 'min:1', 'max:4294967295'],
             'status' => ['nullable', Rule::in(self::STATUSES)],
         ]);
@@ -150,6 +179,22 @@ class FranchiseTransactionController extends Controller
         $message = $service->updateStatus($transaction, $data['status'], $request->user(), $data['reason'] ?? null, $attachmentIds);
 
         return response()->json(['message' => $message]);
+    }
+
+    public function approve(Request $request, FranchiseTransaction $transaction, FranchiseTransactionService $service): JsonResponse
+    {
+        $details = $request->validate([
+            'ttfo_number' => ['required', 'string', 'max:50'],
+            'date_issued' => ['required', 'date_format:Y-m-d'],
+            'expiration_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:date_issued'],
+            'sp_resolution_number' => ['required', 'string', 'max:100'],
+            'sp_resolution_approved_date' => ['required', 'date_format:Y-m-d'],
+            'entered_and_controlled_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:sp_resolution_approved_date'],
+        ]);
+
+        $service->approve($transaction, $request->user(), $details);
+
+        return response()->json(['message' => 'Transaction approved.']);
     }
 
     public function resubmitCorrection(Request $request, FranchiseTransaction $transaction, TransactionCorrectionService $corrections): JsonResponse
@@ -199,24 +244,40 @@ class FranchiseTransactionController extends Controller
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:255'],
             'status' => ['nullable', Rule::in(self::STATUSES)],
+            'type' => ['nullable', 'string', 'max:24'],
+            'batch' => ['nullable', Rule::anyOf([
+                ['integer', 'min:1', 'max:4294967295'],
+                ['string', Rule::in(['latest', 'all'])],
+            ])],
             'page' => ['sometimes', 'integer', 'min:1'],
             'corrections' => ['sometimes', 'boolean'],
         ]);
         $search = trim($filters['search'] ?? '');
         $status = $filters['status'] ?? '';
+        $type = $filters['type'] ?? '';
+        $batchNumbers = $report->batchNumbers($type);
+        $batchFilter = $filters['batch'] ?? 'latest';
+        $batchFilter = is_numeric($batchFilter) ? (int) $batchFilter : $batchFilter;
+        $batch = match ($batchFilter) {
+            'latest' => Arr::last($batchNumbers),
+            'all' => null,
+            default => $batchFilter,
+        };
         $correctionsOnly = (bool) ($filters['corrections'] ?? false);
         $filerId = $request->user()->id;
         $openTransaction = $request->query('open_transaction');
         $data = [
-            'transactions' => $service->paginate($search, $status, $correctionsOnly ? $filerId : null)->through($this->references->serialize(...)),
-            'filters' => ['search' => $search, 'status' => $status, 'corrections' => $correctionsOnly],
+            'transactions' => $service->paginate($search, $status, $correctionsOnly ? $filerId : null, $type, $batch)
+                ->through($this->references->serialize(...)),
+            'filters' => ['search' => $search, 'status' => $status, 'corrections' => $correctionsOnly, 'type' => $type, 'batch' => $batchFilter],
+            'batchNumbers' => $batchNumbers,
             'openTransaction' => $this->references->decrypt('franchise_transactions', $openTransaction) === null ? null : $openTransaction,
             'myCorrectionsCount' => FranchiseTransaction::query()->where('created_by', $filerId)->whereExists($corrections->waiting())->count(),
             'filingAttachmentLimits' => [
                 'files' => FileFranchiseTransactionsRequest::MAX_ATTACHMENTS,
                 'totalMegabytes' => FileFranchiseTransactionsRequest::MAX_TOTAL_ATTACHMENT_MEGABYTES,
             ],
-            'canSubmitBatches' => $request->user()->can('process transactions'),
+            'canSubmitBatches' => $request->user()->can('submit indorsement'),
             'reportTypes' => $report->types(),
         ];
 
@@ -242,20 +303,35 @@ class FranchiseTransactionController extends Controller
 
     public function renewalDetails(Request $request, Franchise $franchise, FranchiseServices $franchises): JsonResponse
     {
-        $owners = $franchises->currentOwnerships($franchise, false, false, false)
-            ->pluck('owner')->filter()->map(fn (FranchiseOwner $owner): string => implode(' ', array_filter(
-                $owner->only(['first_name', 'middle_name', 'last_name', 'suffix']),
-            )))->values();
+        $canEditFranchise = $request->user()->can('view franchise');
+        $canEditOwner = $canEditFranchise && $request->user()->can('view owners');
+        $ownerships = $franchises->currentOwnerships($franchise, $canEditOwner, false, false)
+            ->filter(fn (FranchiseOwnership $ownership): bool => $ownership->owner !== null)->values();
+        $withTrailingPeriod = static function (?string $value): ?string {
+            $namePart = rtrim(ltrim($value ?? ''), ". \t\n\r\0\x0B");
+
+            return $namePart === '' ? null : $namePart.'.';
+        };
+        $owners = $ownerships->pluck('owner')->map(fn (FranchiseOwner $owner): string => implode(' ', array_filter([
+            $owner->first_name,
+            $withTrailingPeriod($owner->middle_name),
+            $owner->last_name,
+            $withTrailingPeriod($owner->suffix),
+        ])))->values();
         $vehicles = $franchise->vehicleAssignments()->current()
             ->with('vehicle:id,make_type,plate_number,mv_file_no,motor_number,chassis_number')
             ->orderByDesc('started_at')->orderByDesc('id')->get()->pluck('vehicle')->filter()
-            ->map($this->references->serialize(...))->values();
+            ->map(fn (Vehicle $vehicle): array => [
+                ...$this->references->serialize($vehicle),
+                ...($canEditFranchise ? ['edit_id' => $vehicle->id] : []),
+            ])->values();
 
         return response()->json([
-            'franchise' => $franchise->only(['franchise_number', 'status', 'date_issued', 'expiration_date', 'ttfo_number']),
+            'franchise' => $franchise->only(['franchise_number', 'status', 'recorded_status', 'date_issued', 'expiration_date', 'ttfo_number']),
             'owners' => $owners,
+            'current_ownerships' => $canEditOwner ? $ownerships->map(fn (FranchiseOwnership $ownership): array => $ownership->only(['id', 'started_at', 'owner'])) : [],
             'vehicles' => $vehicles,
-            'can_edit_missing' => $request->user()->can('view franchise'),
+            'can_edit_missing' => $canEditFranchise,
         ])->header('Cache-Control', 'private, no-store');
     }
 

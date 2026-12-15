@@ -1,0 +1,15 @@
+export const transactionTypes = [
+    { value: 'renewal', label: 'Renewal' },
+    { value: 'substitution', label: 'Substitution' },
+    { value: 'transfer', label: 'Transfer' },
+    { value: 'amendment', label: 'Amendment' },
+    { value: 'sticker', label: 'Sticker' },
+    { value: 'renewal_transfer', label: 'Renewal & Transfer', types: ['renewal', 'transfer'] },
+    { value: 'renewal_amendment', label: 'Renewal & Amendment', types: ['renewal', 'amendment'] },
+    { value: 'renewal_substitution', label: 'Renewal & Substitution', types: ['renewal', 'substitution'] },
+    { value: 'transfer_amendment', label: 'Transfer & Amendment', types: ['transfer', 'amendment'] },
+    { value: 'transfer_substitution', label: 'Transfer & Substitution', types: ['transfer', 'substitution'] },
+    { value: 'substitution_amendment', label: 'Substitution & Amendment', types: ['substitution', 'amendment'] },
+    { value: 'renewal_subst_transfer', label: 'Renewal, Substitution & Transfer', types: ['renewal', 'substitution', 'transfer'] },
+    { value: 'renewal_subst_amendment', label: 'Renewal, Substitution & Amendment', types: ['renewal', 'substitution', 'amendment'] },
+]

@@ -56,7 +56,7 @@ class FranchiseController extends Controller
         $defaultAttachment = $showDocuments ? $this->franchiseServices->defaultAttachment($ownerships) : null;
         $franchise->load('liner:id,name,route');
         $vehicles = $franchise->vehicleAssignments()->current()
-            ->with('vehicle:id,make_type,plate_number,motor_number,chassis_number')
+            ->with('vehicle:id,make_type,plate_number,mv_file_no,motor_number,chassis_number')
             ->orderByDesc('started_at')->orderByDesc('id')->get(['id', 'vehicle_id']);
 
         return response()->json([

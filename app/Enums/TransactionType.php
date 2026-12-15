@@ -17,6 +17,24 @@ enum TransactionType: string
 
     public const array INPUT_RULES = ['bail', 'required', 'string', 'max:24', 'regex:/\A[a-z][a-z0-9_]*\z/'];
 
+    public const array SUBSTITUTION_FILING_TYPES = [
+        self::Substitution->value,
+        'renewal_substitution',
+        'renewal_subst_transfer',
+        'renewal_subst_amendment',
+        'transfer_substitution',
+        'substitution_amendment',
+    ];
+
+    public const array RENEWAL_FILING_TYPES = [
+        self::Renewal->value,
+        'renewal_transfer',
+        'renewal_amendment',
+        'renewal_substitution',
+        'renewal_subst_transfer',
+        'renewal_subst_amendment',
+    ];
+
     public function workflow(): string
     {
         return $this === self::Sticker ? 'general' : $this->value;

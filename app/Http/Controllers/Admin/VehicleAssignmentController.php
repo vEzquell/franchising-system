@@ -32,6 +32,6 @@ class VehicleAssignmentController extends Controller
     {
         $updated = $service->updateCurrent($franchise, $vehicle, $request->validated());
 
-        return response()->json(['record' => $updated->only(['make_type', 'plate_number', 'motor_number', 'chassis_number'])]);
+        return response()->json(['record' => $updated->only(['make_type', 'plate_number', 'mv_file_no', 'motor_number', 'chassis_number'])]);
     }
 }

@@ -14,6 +14,7 @@ class RecordReference
     private const FOREIGN_KEYS = [
         'approved_by' => 'users',
         'created_by' => 'users',
+        'endorsed_by' => 'users',
         'first_approved_by' => 'users',
         'franchise_amendment_id' => 'franchise_amendments',
         'franchise_id' => 'franchises',
@@ -26,6 +27,7 @@ class RecordReference
         'previous_owner_id' => 'franchise_owners',
         'previous_vehicle_id' => 'vehicles',
         'processed_by' => 'users',
+        'second_approved_by' => 'users',
         'vehicle_id' => 'vehicles',
     ];
 

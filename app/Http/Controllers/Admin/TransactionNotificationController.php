@@ -8,6 +8,7 @@ use App\Services\RecordReference;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Notifications\DatabaseNotification;
 
 class TransactionNotificationController extends Controller
@@ -32,6 +33,13 @@ class TransactionNotificationController extends Controller
             'items' => $items->items(),
             'has_more' => $items->hasMorePages(),
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function markAllAsRead(Request $request): Response
+    {
+        $request->user()->unreadNotifications()->where('type', TransactionActivity::TYPE)->update(['read_at' => now()]);
+
+        return response()->noContent();
     }
 
     public function open(Request $request, string $notification, RecordReference $references): RedirectResponse

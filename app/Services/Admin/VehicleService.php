@@ -4,6 +4,7 @@ namespace App\Services\Admin;
 
 use App\Models\Franchise;
 use App\Models\FranchiseSubstitution;
+use App\Models\FranchiseTransaction;
 use App\Models\FranchiseVehicleAssignment;
 use App\Models\Vehicle;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -13,6 +14,42 @@ use Illuminate\Validation\ValidationException;
 
 class VehicleService
 {
+    public function substituteFromFiling(Franchise $franchise, FranchiseTransaction $transaction): void
+    {
+        $details = $transaction->substitution_details;
+        $date = today()->toDateString();
+        $previousId = $details['previous_vehicle_id'] ?? null;
+
+        if ($previousId === null && $details['previous_vehicle'] !== null) {
+            $previousDetails = collect($details['previous_vehicle']);
+            $matches = $franchise->vehicleAssignments()->current()->with('vehicle')->get()->pluck('vehicle')
+                ->filter(fn (Vehicle $vehicle): bool => $previousDetails->every(
+                    fn (mixed $value, string $field): bool => $vehicle->getAttribute($field) === $value,
+                ));
+
+            if ($matches->count() !== 1) {
+                throw ValidationException::withMessages(['status' => 'The previous unit recorded in the filing does not match a single current vehicle.']);
+            }
+
+            $previousId = $matches->sole()->id;
+        }
+
+        $vehicle = $this->resolve(['mode' => 'new', ...$details['new_vehicle']]);
+        if ($previousId === null) {
+            $this->assign($franchise, ['vehicle' => ['mode' => 'existing', 'id' => $vehicle->id], 'started_at' => $date]);
+
+            return;
+        }
+
+        $substitution = new FranchiseSubstitution([
+            'previous_vehicle_id' => $previousId,
+            'new_vehicle_id' => $vehicle->id,
+            'substitution_date' => $date,
+        ]);
+        $this->substitute($franchise, $substitution);
+        $transaction->substitution()->save($substitution);
+    }
+
     public function substitute(Franchise $franchise, FranchiseSubstitution $substitution): void
     {
         $date = $substitution->substitution_date->toDateString();
@@ -40,7 +77,7 @@ class VehicleService
             return Vehicle::findOrFail($data['id']);
         }
 
-        return $this->saveVehicle(new Vehicle, Arr::only($data, ['make_type', 'plate_number', 'motor_number', 'chassis_number']), 'vehicle.plate_number');
+        return $this->saveVehicle(new Vehicle, Arr::only($data, ['make_type', 'plate_number', 'motor_number', 'chassis_number', 'mv_file_no']), 'vehicle.plate_number');
     }
 
     public function updateCurrent(Franchise $franchise, string $vehicleId, array $data): Vehicle
