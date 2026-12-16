@@ -66,19 +66,19 @@ function submitReplacement() {
 
                     <form class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center" @submit.prevent="applyFilters">
                         <div class="relative">
-                            <Search aria-hidden="true" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2196F3]" />
+                            <Search aria-hidden="true" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-700" />
                             <input v-model="filters.search" type="search" aria-label="Search by franchise number" maxlength="50"
                                 placeholder="Search franchise number..."
                                 class="admin-search sm:w-56" />
                         </div>
                         <select v-model="filters.status" aria-label="Filter by release status"
-                            class="rounded-lg border border-[#90CAF9] bg-white px-3 py-2.5 text-sm">
+                            class="rounded-lg border border-brand-300 bg-white px-3 py-2.5 text-sm">
                             <option value="">All statuses</option>
                             <option value="pending_release">Pending release</option>
                             <option value="released">Released</option>
                             <option value="needs_replacement">Needs re-release</option>
                         </select>
-                        <label class="flex items-center gap-2 rounded-lg border border-[#90CAF9] px-3 py-2.5 text-sm text-gray-700 focus-within:ring-2 focus-within:ring-[#90CAF9]/50">
+                        <label class="flex items-center gap-2 rounded-lg border border-brand-300 px-3 py-2.5 text-sm text-gray-700 focus-within:ring-2 focus-within:ring-brand-300/50">
                             Year
                             <input v-model="filters.year" type="number" min="1900" :max="currentYear" required class="min-w-0 flex-1 outline-none sm:w-18" />
                         </label>
@@ -99,7 +99,7 @@ function submitReplacement() {
                             </tr>
                         </thead>
                         <tbody class="admin-table-body">
-                            <tr v-for="franchise in franchises.data" :key="franchise.id" class="align-top hover:bg-blue-50/50">
+                            <tr v-for="franchise in franchises.data" :key="franchise.id" class="align-top hover:bg-brand-50/50">
                                 <th scope="row" class="px-5 py-4 font-semibold text-gray-800">{{ franchise.franchise_number }}</th>
                                 <td class="px-5 py-4 text-gray-700">{{ franchise.sticker_number || '—' }}</td>
                                 <td class="px-5 py-4">
@@ -110,7 +110,7 @@ function submitReplacement() {
                                 </td>
                                 <td v-if="canProcessStickers" class="px-5 py-4 text-center">
                                     <button v-if="['released', 'voided'].includes(franchise.record_status)" type="button"
-                                        class="inline-flex rounded-lg bg-[#E3F2FD] p-2 text-[#0D47A1] hover:bg-[#90CAF9]"
+                                        class="inline-flex rounded-lg bg-brand-100 p-2 text-brand-900 hover:bg-brand-300"
                                         title="Request replacement"
                                         :aria-label="`Request replacement for ${franchise.franchise_number}`" @click="requestReplacement(franchise)">
                                         <RefreshCw aria-hidden="true" class="h-4 w-4" />
@@ -119,7 +119,7 @@ function submitReplacement() {
                             </tr>
                             <tr v-if="!franchises.data.length">
                                 <td :colspan="canProcessStickers ? 4 : 3" class="px-5 py-16 text-center">
-                                    <Tags aria-hidden="true" class="mx-auto mb-3 h-10 w-10 text-[#2196F3]" />
+                                    <Tags aria-hidden="true" class="mx-auto mb-3 h-10 w-10 text-brand-700" />
                                     <p class="font-medium text-gray-700">No franchises found</p>
                                     <p class="mt-1 text-gray-500">Try another search or filter.</p>
                                 </td>
@@ -153,13 +153,13 @@ function submitReplacement() {
             class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto p-0"
             @cancel="form.processing && $event.preventDefault()">
             <form v-if="selectedFranchise" class="space-y-4 p-5" @submit.prevent="submitReplacement">
-                <div class="flex items-start justify-between gap-4 border-b border-[#E3F2FD] pb-4">
+                <div class="flex items-start justify-between gap-4 border-b border-brand-100 pb-4">
                     <div>
-                        <h2 id="sticker-action-title" class="text-lg font-bold text-[#0D47A1]">Request replacement</h2>
+                        <h2 id="sticker-action-title" class="text-lg font-bold text-brand-900">Request replacement</h2>
                         <p class="mt-1 text-sm text-gray-500">{{ selectedFranchise.franchise_number }} · {{ form.year }}</p>
                     </div>
                     <button type="button" aria-label="Close replacement dialog" :disabled="form.processing"
-                        class="rounded-lg p-2 text-gray-500 hover:bg-blue-50 disabled:opacity-50" @click="dialog.close()">
+                        class="rounded-lg p-2 text-gray-500 hover:bg-brand-50 disabled:opacity-50" @click="dialog.close()">
                         <X aria-hidden="true" class="h-5 w-5" />
                     </button>
                 </div>
@@ -169,16 +169,16 @@ function submitReplacement() {
                 <label class="flex flex-col gap-1 text-sm font-medium text-gray-700">
                     Reason for replacement
                     <textarea v-model="form.replacement_reason" required maxlength="1000" rows="3"
-                        class="rounded-lg border border-[#90CAF9] px-3 py-2.5 focus:outline-[#2196F3]" />
+                        class="rounded-lg border border-brand-300 px-3 py-2.5 focus:outline-brand-700" />
                 </label>
                 <ul v-if="form.hasErrors" role="alert" class="space-y-1 text-sm text-red-700">
                     <li v-for="(message, field) in form.errors" :key="field">{{ message }}</li>
                 </ul>
-                <div class="flex justify-end gap-3 border-t border-[#E3F2FD] pt-5">
+                <div class="flex justify-end gap-3 border-t border-brand-100 pt-5">
                     <button type="button" :disabled="form.processing" class="rounded-lg border border-gray-200 px-4 py-2.5 text-sm text-gray-600 disabled:opacity-50"
                         @click="dialog.close()">Cancel</button>
                     <button type="submit" :disabled="form.processing"
-                        class="rounded-lg bg-[#2196F3] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0D47A1] disabled:opacity-50">
+                        class="rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-900 disabled:opacity-50">
                         {{ form.processing ? 'Saving…' : 'Request replacement' }}
                     </button>
                 </div>

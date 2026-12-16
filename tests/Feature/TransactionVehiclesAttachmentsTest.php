@@ -70,6 +70,31 @@ test('initial vehicle assignment is dated and prevents overlapping assignments',
     $this->assertDatabaseCount('franchise_vehicle_assignments', 1);
 });
 
+test('renewal filing can add and immediately show a missing current vehicle', function () {
+    $details = protectedRecordRoute('transactions.renewal-details', $this->franchise);
+    $assignment = route('franchise.vehicles.store', $this->franchise);
+    $data = [
+        'vehicle' => ['mode' => 'new', 'make_type' => 'Motorcycle', 'plate_number' => 'RENEW-001'],
+        'started_at' => today()->toDateString(),
+    ];
+
+    $this->staff->revokePermissionTo('view franchise');
+    $this->getJson($details)->assertOk()->assertJsonCount(0, 'vehicles')->assertJsonMissingPath('franchise.id');
+    $this->postJson($assignment, $data)->assertForbidden();
+
+    $this->staff->givePermissionTo('view franchise');
+    $this->getJson($details)->assertOk()->assertJsonCount(0, 'vehicles')->assertJsonPath('franchise.id', $this->franchise->id);
+    $this->postJson($assignment, $data)->assertCreated();
+
+    $vehicle = $this->franchise->vehicleAssignments()->current()->sole()->vehicle;
+    $this->getJson($details)->assertOk()->assertJsonCount(1, 'vehicles')
+        ->assertJsonPath('vehicles.0.id', referenceMatches($vehicle))
+        ->assertJsonPath('vehicles.0.edit_id', $vehicle->id)
+        ->assertJsonPath('vehicles.0.plate_number', 'RENEW-001')
+        ->assertJsonMissingPath('franchise.id');
+    $this->assertDatabaseCount('franchise_transactions', 0);
+});
+
 test('new vehicles can share identifiers when any vehicle detail differs', function (array $changedDetails) {
     $original = ['make_type' => 'Motorcycle', 'plate_number' => 'SHARED-001', 'motor_number' => 'M-001', 'chassis_number' => 'C-001'];
     Vehicle::create($original);

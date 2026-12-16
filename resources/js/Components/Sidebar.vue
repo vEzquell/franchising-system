@@ -74,7 +74,7 @@ const menus = computed(() => [
         name: 'Stickers',
         routeName: 'stickers.index',
         icon: Tags,
-        permission: 'view franchise',
+        permission: 'view stickers',
     },
     {
         name: 'Transactions',
@@ -171,7 +171,7 @@ const closeSidebar = () => {
             z-50
             w-72 lg:w-64
             h-dvh lg:h-screen
-            bg-[#0D47A1]
+            bg-brand-900
             text-white
             flex flex-col
             shrink-0
@@ -209,7 +209,7 @@ const closeSidebar = () => {
                     </h1>
 
                     <p
-                        class="text-[10px] text-[#90CAF9]
+                        class="text-[10px] text-brand-300
                                mt-0.5 font-medium tracking-wide"
                     >
                         Management System
@@ -223,7 +223,7 @@ const closeSidebar = () => {
                 @click="closeSidebar"
                 aria-label="Close sidebar"
                 class="lg:hidden p-2 rounded-lg
-                       text-blue-100 hover:bg-white/10
+                       text-brand-100 hover:bg-white/10
                        hover:text-white transition-colors"
             >
                 <X class="w-5 h-5" />
@@ -239,7 +239,7 @@ const closeSidebar = () => {
             <p
                 class="px-3 mb-3 text-[10px] font-semibold
                        uppercase tracking-[0.18em]
-                       text-[#90CAF9]/80"
+                       text-brand-300/80"
             >
                 Main Menu
             </p>
@@ -266,8 +266,8 @@ const closeSidebar = () => {
                     "
                     :class="
                         isActive(menu.routeName)
-                            ? 'bg-[#2196F3] text-white shadow-lg shadow-blue-900/30'
-                            : 'text-blue-100 hover:bg-white/10 hover:text-white'
+                            ? 'bg-brand-500 text-brand-950 shadow-lg shadow-brand-950/30'
+                            : 'text-brand-100 hover:bg-white/10 hover:text-white'
                     "
                 >
                     <!-- Active Indicator -->
@@ -276,7 +276,7 @@ const closeSidebar = () => {
                         class="
                             absolute left-0 top-1/2
                             -translate-y-1/2
-                            w-1 h-6 bg-white
+                            w-1 h-6 bg-brand-950
                             rounded-r-full
                         "
                     ></span>
@@ -287,8 +287,8 @@ const closeSidebar = () => {
                         class="w-[18px] h-[18px] shrink-0"
                         :class="
                             isActive(menu.routeName)
-                                ? 'text-white'
-                                : 'text-[#90CAF9] group-hover:text-white'
+                                ? 'text-brand-950'
+                                : 'text-brand-300 group-hover:text-white'
                         "
                     />
 
@@ -300,7 +300,7 @@ const closeSidebar = () => {
                     <!-- Active Chevron -->
                     <ChevronRight
                         v-if="isActive(menu.routeName)"
-                        class="w-4 h-4 text-white/80"
+                        class="w-4 h-4 text-brand-950"
                     />
                 </Link>
             </div>
@@ -339,7 +339,7 @@ const closeSidebar = () => {
             <!-- Copyright -->
             <p
                 class="text-center text-[10px]
-                       text-[#90CAF9]/70"
+                       text-brand-300/70"
             >
                 © {{ new Date().getFullYear() }}
                 Franchising Office

@@ -99,7 +99,7 @@ onBeforeUnmount(() => {
 
                     <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
                         <div class="relative">
-                            <Search aria-hidden="true" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2196F3]" />
+                            <Search aria-hidden="true" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-700" />
                             <input v-model="search" type="search" aria-label="Search liners" maxlength="191"
                                 placeholder="Search name or route..."
                                 class="admin-search sm:w-64" />
@@ -121,20 +121,20 @@ onBeforeUnmount(() => {
                             </tr>
                         </thead>
                         <tbody class="admin-table-body">
-                            <tr v-for="(liner, index) in liners.data" :key="liner.id" class="hover:bg-blue-50/50">
+                            <tr v-for="(liner, index) in liners.data" :key="liner.id" class="hover:bg-brand-50/50">
                                 <td class="px-5 py-4 text-gray-500">{{ liners.from + index }}</td>
                                 <td class="max-w-xs px-5 py-4 font-semibold break-words text-gray-800">{{ liner.name }}</td>
                                 <td class="max-w-xs px-5 py-4 break-words text-gray-600">{{ liner.route }}</td>
                                 <td class="px-5 py-4 text-center">
                                     <button type="button" title="Edit liner" :aria-label="`Edit ${liner.name}`"
-                                        class="rounded-lg bg-[#E3F2FD] p-2 text-[#0D47A1] hover:bg-[#90CAF9]" @click="openForm(liner)">
+                                        class="rounded-lg bg-brand-100 p-2 text-brand-900 hover:bg-brand-300" @click="openForm(liner)">
                                         <Pencil aria-hidden="true" class="h-4 w-4" />
                                     </button>
                                 </td>
                             </tr>
                             <tr v-if="!liners.data.length">
                                 <td colspan="4" class="px-5 py-16 text-center">
-                                    <Route aria-hidden="true" class="mx-auto mb-3 h-10 w-10 text-[#2196F3]" />
+                                    <Route aria-hidden="true" class="mx-auto mb-3 h-10 w-10 text-brand-700" />
                                     <p class="font-medium text-gray-700">{{ loading ? 'Loading liners...' : 'No liners found' }}</p>
                                     <p v-if="!loading" class="mt-1 text-gray-500">{{ search ? 'Try another search.' : 'Add a liner to get started.' }}</p>
                                 </td>

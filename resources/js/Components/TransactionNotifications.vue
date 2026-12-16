@@ -153,8 +153,8 @@ onBeforeUnmount(() => {
             :aria-label="'Transaction notifications, ' + unread + ' unread'"
             aria-controls="transaction-notifications"
             :aria-expanded="open"
-            class="group relative grid h-10 w-10 place-items-center rounded-xl text-[#0D47A1] transition-colors hover:bg-blue-50/90 focus-visible:outline-2 focus-visible:outline-[#2196F3]"
-            :class="{ 'bg-blue-50 ring-1 ring-blue-200/70': open }"
+            class="group relative grid h-10 w-10 place-items-center rounded-xl text-brand-900 transition-colors hover:bg-brand-50/90 focus-visible:outline-2 focus-visible:outline-brand-700"
+            :class="{ 'bg-brand-50 ring-1 ring-brand-200/70': open }"
             @click="toggle"
         >
             <Bell aria-hidden="true" class="h-5 w-5 transition-transform duration-150 group-hover:scale-105" />
@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
                             <span
                                 role="status"
                                 class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                                :class="unread ? 'bg-blue-100 text-[#0D47A1]' : 'bg-slate-200/70 text-slate-600'"
+                                :class="unread ? 'bg-brand-100 text-brand-900' : 'bg-slate-200/70 text-slate-600'"
                             >
                                 {{ unread }} new
                             </span>
@@ -201,7 +201,7 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             :disabled="!unread || loading || opening || markingAll"
-                            class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#0D47A1] transition-colors hover:bg-blue-100/70 disabled:cursor-default disabled:text-slate-400 disabled:hover:bg-transparent"
+                            class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-900 transition-colors hover:bg-brand-100/70 disabled:cursor-default disabled:text-slate-400 disabled:hover:bg-transparent"
                             @click="markAllAsRead"
                         >
                             <CheckCheck aria-hidden="true" class="h-3.5 w-3.5" />
@@ -241,7 +241,7 @@ onBeforeUnmount(() => {
 
                 <!-- Empty State -->
                 <div v-else-if="!items.length" class="flex flex-col items-center justify-center px-6 py-12 text-center">
-                    <div class="mb-3 grid h-11 w-11 place-items-center rounded-full bg-blue-50 text-[#0D47A1]">
+                    <div class="mb-3 grid h-11 w-11 place-items-center rounded-full bg-brand-50 text-brand-900">
                         <Inbox aria-hidden="true" class="h-5 w-5" />
                     </div>
                     <p class="text-sm font-semibold text-slate-900">You're all caught up</p>
@@ -259,8 +259,8 @@ onBeforeUnmount(() => {
                         <button
                             type="button"
                             :disabled="opening || markingAll"
-                            class="group relative flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-slate-50/90 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2196F3]"
-                            :class="item.read ? 'bg-white' : 'bg-blue-50/45 hover:bg-blue-50/75'"
+                            class="group relative flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-slate-50/90 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-700"
+                            :class="item.read ? 'bg-white' : 'bg-brand-50/45 hover:bg-brand-50/75'"
                             @click="openTransaction(item)"
                         >
                             <!-- Leading Icon -->
@@ -269,7 +269,7 @@ onBeforeUnmount(() => {
                                 :class="
                                     item.read
                                         ? 'border-slate-200/80 bg-slate-50 text-slate-500'
-                                        : 'border-blue-200/80 bg-blue-100/80 text-[#0D47A1]'
+                                        : 'border-brand-200/80 bg-brand-100/80 text-brand-900'
                                 "
                                 aria-hidden="true"
                             >
@@ -291,7 +291,7 @@ onBeforeUnmount(() => {
                                     <!-- Unread Dot -->
                                     <span
                                         v-if="!item.read"
-                                        class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#2196F3] ring-2 ring-blue-100"
+                                        class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand-700 ring-2 ring-brand-100"
                                         aria-hidden="true"
                                     ></span>
                                 </span>
@@ -301,7 +301,7 @@ onBeforeUnmount(() => {
                                     :class="
                                         item.read
                                             ? 'border-slate-200/70 bg-slate-50 text-slate-600'
-                                            : 'border-blue-200/70 bg-white text-[#0D47A1]'
+                                            : 'border-brand-200/70 bg-white text-brand-900'
                                     "
                                 >
                                     {{ item.transaction_label }}

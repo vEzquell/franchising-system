@@ -13,7 +13,7 @@ beforeEach(function () {
     $this->franchise = Franchise::create(['franchise_number' => 'sc-0001']);
     $staff = User::factory()->make(['username' => 'sticker-staff']);
     $this->staff = User::create($staff->only(['name', 'username', 'password']));
-    $this->viewPermission = Permission::create(['name' => 'view franchise', 'guard_name' => 'web']);
+    $this->viewPermission = Permission::create(['name' => 'view stickers', 'guard_name' => 'web']);
     $this->processPermission = Permission::create(['name' => 'process transactions', 'guard_name' => 'web']);
     $this->transactionPermission = Permission::create(['name' => 'view transactions', 'guard_name' => 'web']);
     $this->year = now('Asia/Manila')->year;
@@ -132,15 +132,24 @@ test('historical sticker approvals are backfilled once using the local approval 
     ]);
 });
 
-test('franchise viewers can monitor stickers and only transaction processors can change release status', function () {
+test('sticker access is independent of franchise access and replacements also require processing permission', function () {
     $index = route('stickers.index');
+    $replace = route('stickers.replace', $this->franchise);
+    $franchisePermission = Permission::create(['name' => 'view franchise', 'guard_name' => 'web']);
 
     $this->get($index)->assertRedirect(route('login'));
     $this->actingAs($this->staff)->get($index)->assertForbidden();
+    $this->staff->givePermissionTo($franchisePermission, $this->processPermission);
+    $this->getJson(route('franchise.index'))->assertOk();
+    $this->get($index)->assertForbidden();
+    $this->postJson($replace)->assertForbidden();
 
+    $this->staff->revokePermissionTo($franchisePermission);
+    $this->staff->revokePermissionTo($this->processPermission);
     $this->staff->givePermissionTo($this->viewPermission);
     $this->get($index)->assertInertia(fn (Assert $page) => $page
         ->component('Admin/Stickers/Index')
         ->where('canProcessStickers', false));
-    $this->postJson(route('stickers.replace', $this->franchise))->assertForbidden();
+    $this->getJson(route('franchise.index'))->assertForbidden();
+    $this->postJson($replace)->assertForbidden();
 });

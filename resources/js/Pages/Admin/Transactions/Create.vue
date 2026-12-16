@@ -229,7 +229,7 @@
             const { ttfo_number, plate_number, mv_file_no } = renewalFields.value
             const currentVehicle = renewalDetails.value.vehicles.length === 1 ? renewalDetails.value.vehicles[0] : null
             const fields = {
-                ttfo_number: renewalDetails.value.franchise.ttfo_number?.trim() ? '' : ttfo_number.trim(),
+                ttfo_number: renewalDetails.value.can_edit_franchise && !renewalDetails.value.franchise.ttfo_number?.trim() ? ttfo_number.trim() : '',
                 plate_number: currentVehicle && !currentVehicle.plate_number?.trim() ? plate_number.trim() : '',
                 mv_file_no: currentVehicle && !currentVehicle.mv_file_no?.trim() ? mv_file_no.trim() : '',
             }
@@ -287,9 +287,9 @@
                 <div class="flex items-center justify-between gap-4">
                     <div>
                         <p class="text-xs text-gray-500">Step {{ step }} of {{ stepLabels.length }}</p>
-                        <h2 id="transaction-flow-title" class="text-lg font-bold text-[#0D47A1]">Add Transaction</h2>
+                        <h2 id="transaction-flow-title" class="text-lg font-bold text-brand-900">Add Transaction</h2>
                     </div>
-                    <button type="button" :disabled="saving" aria-label="Close transaction" class="rounded-lg p-2 hover:bg-blue-50 disabled:opacity-50" @click="close"><X class="h-5 w-5" /></button>
+                    <button type="button" :disabled="saving" aria-label="Close transaction" class="rounded-lg p-2 hover:bg-brand-50 disabled:opacity-50" @click="close"><X class="h-5 w-5" /></button>
                 </div>
 
                 <p v-if="errorMessage" role="alert" class="text-sm text-red-600">{{ errorMessage }}</p>
@@ -299,7 +299,7 @@
                         <select
                             v-model="selectedTypeValue"
                             aria-label="Transaction type"
-                            class="w-full rounded-xl border border-blue-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-2 focus:outline-blue-200 disabled:opacity-60"
+                            class="w-full rounded-xl border border-brand-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:border-brand-600 focus:outline-2 focus:outline-brand-200 disabled:opacity-60"
                         >
                             <option value="" disabled>Select a transaction type</option>
                             <option v-for="type in transactionTypes" :key="type.value" :value="type.value">{{ type.label }}</option>
@@ -308,7 +308,7 @@
                     </template>
                     <FranchiseSelect v-else-if="step === 2 && open" v-model="franchise" :error="errors.franchise_id" />
                 </fieldset>
-                <div class="flex justify-end gap-3 border-t border-blue-50 pt-4">
+                <div class="flex justify-end gap-3 border-t border-brand-50 pt-4">
                     <button type="button" class="admin-page-button" @click="close">Cancel</button>
                     <button v-if="step === 2" type="button" class="admin-page-button" @click="goToStep(1)">Back</button>
                     <button type="submit" :disabled="!selectedType || (step === 2 && !franchise)" class="admin-primary-button">Next</button>
@@ -319,10 +319,10 @@
             <form v-if="step === 3 && selectedType" class="space-y-4" @submit.prevent="submit">
                 <header class="admin-panel-header flex items-center justify-between gap-3">
                     <div>
-                        <h2 id="type-filing-title" class="text-lg font-bold text-[#0D47A1]">{{ selectedType.label }} filing</h2>
+                        <h2 id="type-filing-title" class="text-lg font-bold text-brand-900">{{ selectedType.label }} filing</h2>
                         <p class="mt-1 text-sm text-slate-600">{{ franchise?.franchise_number }}</p>
                     </div>
-                    <button type="button" :disabled="saving" aria-label="Close filing" class="rounded-xl p-2 text-slate-500 hover:bg-blue-50" @click="close"><X aria-hidden="true" class="h-5 w-5" /></button>
+                    <button type="button" :disabled="saving" aria-label="Close filing" class="rounded-xl p-2 text-slate-500 hover:bg-brand-50" @click="close"><X aria-hidden="true" class="h-5 w-5" /></button>
                 </header>
                 <fieldset ref="typePanel" tabindex="-1" :disabled="saving" class="space-y-4 px-5 sm:px-6">
                     <p v-if="errorMessage" role="alert" class="rounded-xl bg-red-50 p-3 text-sm text-red-700">{{ errorMessage }}</p>
@@ -338,9 +338,9 @@
                             :disabled="saving"
                             @saved="refreshEditedRenewalDetails"
                         />
-                        <button v-if="renewalError || activeFieldErrors['substitution_details.previous_vehicle_id'] || activeFieldErrors['transfer_details.liner_id'] || Object.keys(activeFieldErrors).some(field => field.startsWith('renewal_details.'))" type="button" class="text-sm font-semibold text-[#0D47A1] underline" @click="loadFilingDetails()">Refresh franchise details</button>
+                        <button v-if="renewalError || activeFieldErrors['substitution_details.previous_vehicle_id'] || activeFieldErrors['transfer_details.liner_id'] || Object.keys(activeFieldErrors).some(field => field.startsWith('renewal_details.'))" type="button" class="text-sm font-semibold text-brand-900 underline" @click="loadFilingDetails()">Refresh franchise details</button>
                     </template>
-                    <fieldset v-if="includesTransfer && renewalDetails" class="space-y-3 rounded-xl border border-blue-100 p-4">
+                    <fieldset v-if="includesTransfer && renewalDetails" class="space-y-3 rounded-xl border border-brand-100 p-4">
                         <legend class="px-1 text-sm font-semibold text-slate-800">New owner and operation</legend>
                         <p v-if="activeFieldErrors.transfer_details" role="alert" class="text-sm text-red-600">{{ activeFieldErrors.transfer_details }}</p>
                         <div class="grid gap-3 sm:grid-cols-2">
@@ -349,7 +349,7 @@
                         </div>
                         <Field v-model="transferFields.liner_id" name="transfer_details.liner_id" label="Liner and route of operation" :options="linerOptions" :errors="activeFieldErrors" />
                     </fieldset>
-                    <fieldset v-if="includesSubstitution && renewalDetails" class="space-y-3 rounded-xl border border-blue-100 p-4">
+                    <fieldset v-if="includesSubstitution && renewalDetails" class="space-y-3 rounded-xl border border-brand-100 p-4">
                         <legend class="px-1 text-sm font-semibold text-slate-800">Replacement unit</legend>
                         <Field v-if="previousVehicleOptions.length" v-model="substitutionFields.previous_vehicle_id" name="substitution_details.previous_vehicle_id" label="Unit to replace" :options="previousVehicleOptions" :errors="activeFieldErrors" required />
                         <p v-else class="text-sm text-slate-600">No current unit is recorded for this franchise.</p>
@@ -370,7 +370,7 @@
                         :max-total-megabytes="attachmentLimits.totalMegabytes"
                     />
                 </fieldset>
-                <footer class="flex flex-wrap justify-end gap-2 border-t border-blue-100 bg-slate-50 px-5 py-4 sm:px-6">
+                <footer class="flex flex-wrap justify-end gap-2 border-t border-brand-100 bg-slate-50 px-5 py-4 sm:px-6">
                     <button type="button" :disabled="saving" class="admin-page-button" @click="goToStep(step - 1)">Back</button>
                     <button type="submit" :disabled="saving || (needsFilingDetails && !renewalDetails)" class="admin-primary-button">
                         {{ saving ? 'Saving...' : 'Submit transaction' }}

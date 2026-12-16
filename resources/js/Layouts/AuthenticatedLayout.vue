@@ -8,7 +8,7 @@ const sidebarOpen = ref(false)
 </script>
 
 <template>
-    <div class="h-dvh overflow-hidden flex bg-[#E3F2FD]">
+    <div class="h-dvh overflow-hidden flex bg-brand-100">
 
         <Sidebar
             :open="sidebarOpen"
@@ -21,7 +21,7 @@ const sidebarOpen = ref(false)
                 @toggle-sidebar="sidebarOpen = !sidebarOpen"
             />
 
-            <main class="flex-1 min-h-0 overflow-y-auto p-4 md:p-6">
+            <main class="page-enter flex-1 min-h-0 overflow-y-auto p-4 md:p-6">
                 <slot />
             </main>
         </div>

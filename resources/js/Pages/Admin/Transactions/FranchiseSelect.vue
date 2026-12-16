@@ -58,12 +58,12 @@ onBeforeUnmount(() => { clearTimeout(timer); request?.abort() })
 <template>
     <div class="relative" @focusout="event => { if (!event.currentTarget.contains(event.relatedTarget)) expanded = false }">
         <label for="transaction-franchise-search" class="mb-2 block text-sm font-medium text-gray-700">Franchise number</label>
-        <input id="transaction-franchise-search" :value="search" type="search" role="combobox" autocomplete="off" maxlength="50" placeholder="Search franchise number..." aria-autocomplete="list" aria-controls="transaction-franchise-results" :aria-expanded="expanded" :aria-activedescendant="expanded && active >= 0 ? `franchise-option-${active}` : undefined" :aria-invalid="!!error" aria-describedby="transaction-franchise-error" class="w-full rounded-lg border border-[#90CAF9] px-3 py-2.5 text-sm" @input="input" @focus="focus" @keydown="keydown" />
-        <div v-if="expanded" class="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-blue-100 bg-white shadow-lg">
+        <input id="transaction-franchise-search" :value="search" type="search" role="combobox" autocomplete="off" maxlength="50" placeholder="Search franchise number..." aria-autocomplete="list" aria-controls="transaction-franchise-results" :aria-expanded="expanded" :aria-activedescendant="expanded && active >= 0 ? `franchise-option-${active}` : undefined" :aria-invalid="!!error" aria-describedby="transaction-franchise-error" class="w-full rounded-lg border border-brand-300 px-3 py-2.5 text-sm" @input="input" @focus="focus" @keydown="keydown" />
+        <div v-if="expanded" class="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-brand-100 bg-white shadow-lg">
             <p v-if="loading" role="status" class="p-3 text-sm text-gray-500">Searching...</p>
             <p v-if="loadError" role="alert" class="p-3 text-sm text-red-600">{{ loadError }} <button type="button" class="underline" @click="load">Retry</button></p>
             <ul id="transaction-franchise-results" role="listbox" aria-label="Franchise numbers">
-                <li v-for="(franchise, index) in results" :id="`franchise-option-${index}`" :key="franchise.id" role="option" :aria-selected="selected?.franchise_number === franchise.franchise_number" class="cursor-pointer px-3 py-2 text-sm hover:bg-blue-50" :class="{ 'bg-blue-50': active === index }" @mousedown.prevent @click="choose(franchise)">{{ franchise.franchise_number }}</li>
+                <li v-for="(franchise, index) in results" :id="`franchise-option-${index}`" :key="franchise.id" role="option" :aria-selected="selected?.franchise_number === franchise.franchise_number" class="cursor-pointer px-3 py-2 text-sm hover:bg-brand-50" :class="{ 'bg-brand-50': active === index }" @mousedown.prevent @click="choose(franchise)">{{ franchise.franchise_number }}</li>
             </ul>
             <p v-if="!loading && !loadError && !results.length" class="p-3 text-sm text-gray-500">No franchises found.</p>
         </div>

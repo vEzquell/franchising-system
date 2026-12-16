@@ -27,6 +27,7 @@ import ViewFranchise from './ViewFranchise.vue'
 const props = defineProps({
     franchises: { type: Object, required: true },
     filters: { type: Object, default: () => ({ search: '', status: '' }) },
+    canEditFranchise: Boolean,
 })
 const route = inject('route')
 const franchises = ref(props.franchises)
@@ -270,7 +271,7 @@ const franchiseView = ref(null)
                                 <div class="relative flex-1 sm:w-72">
                                     <Search
                                         aria-hidden="true"
-                                        class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2196F3]"
+                                        class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-700"
                                     />
                                     <input
                                         v-model="search"
@@ -283,7 +284,7 @@ const franchiseView = ref(null)
                                     <Loader2
                                         v-if="loading"
                                         aria-hidden="true"
-                                        class="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#2196F3]"
+                                        class="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-brand-700"
                                     />
                                     <button
                                         v-else-if="search"
@@ -319,8 +320,8 @@ const franchiseView = ref(null)
                                     class="rounded-full px-3 py-1 text-xs font-semibold transition-all"
                                     :class="
                                         status === option.value
-                                            ? 'bg-[#0D47A1] text-white shadow-2xs'
-                                            : 'bg-[#E3F2FD]/60 text-[#0D47A1]/80 hover:bg-[#E3F2FD] hover:text-[#0D47A1]'
+                                            ? 'bg-brand-900 text-white shadow-2xs'
+                                            : 'bg-brand-100/60 text-brand-900/80 hover:bg-brand-100 hover:text-brand-900'
                                     "
                                     @click="status = option.value"
                                 >
@@ -328,7 +329,7 @@ const franchiseView = ref(null)
                                 </button>
                             </div>
 
-                            <p v-if="loading" role="status" class="text-xs font-medium text-[#2196F3]">
+                            <p v-if="loading" role="status" class="text-xs font-medium text-brand-700">
                                 Updating records…
                             </p>
                         </div>
@@ -354,7 +355,7 @@ const franchiseView = ref(null)
                                 <tr
                                     v-for="(franchise, index) in franchises.data"
                                     :key="franchise.id"
-                                    class="group transition-colors hover:bg-[#E3F2FD]/30"
+                                    class="group transition-colors hover:bg-brand-100/30"
                                 >
                                     <td class="px-5 py-4 font-mono text-xs text-slate-400">
                                         {{ franchises.from + index }}
@@ -402,12 +403,12 @@ const franchiseView = ref(null)
                                                 type="button"
                                                 title="View franchise"
                                                 :aria-label="`View ${franchise.franchise_number}`"
-                                                class="rounded-xl border border-slate-200/80 bg-white p-2 text-slate-600 shadow-2xs transition-all hover:border-[#90CAF9] hover:bg-[#E3F2FD]/60 hover:text-[#0D47A1]"
+                                                class="rounded-xl border border-slate-200/80 bg-white p-2 text-slate-600 shadow-2xs transition-all hover:border-brand-300 hover:bg-brand-100/60 hover:text-brand-900"
                                                 @click="franchiseView.show(franchise)"
                                             >
                                                 <Eye aria-hidden="true" class="h-4 w-4" />
                                             </button>
-                                            <button type="button" title="Edit franchise" :aria-label="`Edit ${franchise.franchise_number}`" class="rounded-xl border border-[#90CAF9]/60 bg-[#E3F2FD]/50 p-2 text-[#0D47A1] transition-all hover:bg-[#90CAF9]/40" @click="openEdit(franchise)"><Pencil aria-hidden="true" class="h-4 w-4" /></button>
+                                            <button v-if="canEditFranchise" type="button" title="Edit franchise" :aria-label="`Edit ${franchise.franchise_number}`" class="rounded-xl border border-brand-300/60 bg-brand-100/50 p-2 text-brand-900 transition-all hover:bg-brand-300/40" @click="openEdit(franchise)"><Pencil aria-hidden="true" class="h-4 w-4" /></button>
                                             <!-- <button type="button" title="Assign vehicle" :aria-label="`Assign vehicle to ${franchise.franchise_number}`" class="rounded-xl border border-teal-200/80 bg-teal-50/70 p-2 text-teal-700 transition-all hover:bg-teal-100" @click="openVehicleAssignment(franchise)"><Car aria-hidden="true" class="h-4 w-4" /></button> -->
                                             <Link
                                                 :href="route('transactions.index', { create: 1, franchise: franchise.transaction_reference })"
@@ -424,7 +425,7 @@ const franchiseView = ref(null)
                                 <!-- Empty State -->
                                 <tr v-if="!franchises.data.length">
                                     <td colspan="7" class="px-5 py-16 text-center">
-                                        <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E3F2FD] text-[#2196F3]">
+                                        <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-100 text-brand-700">
                                             <FileText class="h-6 w-6" />
                                         </div>
                                         <p class="text-sm font-semibold text-slate-800">No franchises found</p>
@@ -455,7 +456,7 @@ const franchiseView = ref(null)
                                 <ChevronLeft class="h-4 w-4" />
                                 Prev
                             </button>
-                            <span class="rounded-lg bg-[#E3F2FD]/70 px-3 py-1.5 tabular-nums">
+                            <span class="rounded-lg bg-brand-100/70 px-3 py-1.5 tabular-nums">
                                 Page {{ franchises.current_page }} of {{ franchises.last_page }}
                             </span>
                             <button
@@ -478,16 +479,16 @@ const franchiseView = ref(null)
         <dialog
             ref="editDialog"
             aria-labelledby="edit-franchise-title"
-            class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-[#90CAF9]/50 bg-white p-0 shadow-2xl ring-1 ring-slate-950/5 backdrop:bg-slate-950/60 backdrop:backdrop-blur-xs"
+            class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-brand-300/50 bg-white p-0 shadow-2xl ring-1 ring-slate-950/5 backdrop:bg-slate-950/60 backdrop:backdrop-blur-xs"
             @cancel.prevent="closeEdit"
         >
             <form @submit.prevent="saveEdit">
-                <div class="flex items-center justify-between border-b border-[#E3F2FD] px-6 py-4">
+                <div class="flex items-center justify-between border-b border-brand-100 px-6 py-4">
                     <div class="flex items-center gap-2.5">
-                        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E3F2FD] text-[#0D47A1]">
+                        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-100 text-brand-900">
                             <Pencil class="h-4 w-4" />
                         </span>
-                        <h2 id="edit-franchise-title" class="text-base font-bold text-[#0D47A1]">Edit Franchise</h2>
+                        <h2 id="edit-franchise-title" class="text-base font-bold text-brand-900">Edit Franchise</h2>
                     </div>
                     <button
                         type="button"
@@ -521,7 +522,7 @@ const franchiseView = ref(null)
                             maxlength="50"
                             :disabled="saving"
                             :aria-invalid="!!errors.franchise_number"
-                            class="w-full rounded-xl border border-[#90CAF9] px-3.5 py-2.5 font-mono text-sm text-slate-800 transition-all focus:border-[#2196F3] focus:outline-none focus:ring-3 focus:ring-[#90CAF9]/40"
+                            class="w-full rounded-xl border border-brand-300 px-3.5 py-2.5 font-mono text-sm text-slate-800 transition-all focus:border-brand-700 focus:outline-none focus:ring-3 focus:ring-brand-300/40"
                         />
                         <p v-if="errors.franchise_number" role="alert" class="mt-1 text-xs font-medium text-rose-600">
                             {{ errors.franchise_number }}
@@ -530,7 +531,7 @@ const franchiseView = ref(null)
 
                     <div>
                         <label for="edit-franchise-ttfo" class="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-600">TTFO No.</label>
-                        <input id="edit-franchise-ttfo" v-model="editForm.ttfo_number" type="text" maxlength="50" :disabled="saving" :aria-invalid="!!errors.ttfo_number" aria-describedby="edit-franchise-ttfo-error" class="w-full rounded-xl border border-[#90CAF9] px-3.5 py-2.5 font-mono text-sm text-slate-800 focus:border-[#2196F3] focus:outline-none focus:ring-3 focus:ring-[#90CAF9]/40" />
+                        <input id="edit-franchise-ttfo" v-model="editForm.ttfo_number" type="text" maxlength="50" :disabled="saving" :aria-invalid="!!errors.ttfo_number" aria-describedby="edit-franchise-ttfo-error" class="w-full rounded-xl border border-brand-300 px-3.5 py-2.5 font-mono text-sm text-slate-800 focus:border-brand-700 focus:outline-none focus:ring-3 focus:ring-brand-300/40" />
                         <p id="edit-franchise-ttfo-error" role="alert" class="mt-1 text-xs font-medium text-rose-600">{{ errors.ttfo_number }}</p>
                     </div>
 
@@ -543,7 +544,7 @@ const franchiseView = ref(null)
                             v-model="editForm.status"
                             :disabled="saving"
                             aria-describedby="edit-franchise-status-help"
-                            class="w-full rounded-xl border border-[#90CAF9] bg-white px-3.5 py-2.5 text-sm text-slate-800 transition-all focus:border-[#2196F3] focus:outline-none focus:ring-3 focus:ring-[#90CAF9]/40"
+                            class="w-full rounded-xl border border-brand-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 transition-all focus:border-brand-700 focus:outline-none focus:ring-3 focus:ring-brand-300/40"
                         >
                             <option v-for="value in ['active', 'expired', 'suspended', 'unavailable']" :key="value" :value="value">
                                 {{ statusLabel(value) }}
@@ -569,7 +570,7 @@ const franchiseView = ref(null)
                                 :disabled="saving"
                                 :aria-invalid="!!errors[field]"
                                 :min="field === 'expiration_date' ? editForm.date_issued : undefined"
-                                class="w-full rounded-xl border border-[#90CAF9] px-3 py-2 text-sm text-slate-800 transition-all focus:border-[#2196F3] focus:outline-none focus:ring-3 focus:ring-[#90CAF9]/40"
+                                class="w-full rounded-xl border border-brand-300 px-3 py-2 text-sm text-slate-800 transition-all focus:border-brand-700 focus:outline-none focus:ring-3 focus:ring-brand-300/40"
                             />
                             <p v-if="errors[field]" role="alert" class="mt-1 text-xs font-medium text-rose-600">
                                 {{ errors[field] }}
@@ -578,7 +579,7 @@ const franchiseView = ref(null)
                     </div>
                 </div>
 
-                <div class="flex justify-end gap-2.5 border-t border-[#E3F2FD] bg-slate-50/60 px-6 py-4">
+                <div class="flex justify-end gap-2.5 border-t border-brand-100 bg-slate-50/60 px-6 py-4">
                     <button
                         type="button"
                         :disabled="saving"
@@ -590,7 +591,7 @@ const franchiseView = ref(null)
                     <button
                         type="submit"
                         :disabled="saving"
-                        class="rounded-xl bg-[#2196F3] px-4 py-2 text-sm font-semibold text-white shadow-2xs transition-colors hover:bg-[#0D47A1] disabled:opacity-50"
+                        class="rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white shadow-2xs transition-colors hover:bg-brand-900 disabled:opacity-50"
                     >
                         {{ saving ? 'Saving...' : 'Save changes' }}
                     </button>

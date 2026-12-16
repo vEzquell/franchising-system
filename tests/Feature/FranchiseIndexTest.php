@@ -357,6 +357,7 @@ test('franchise status and filters account for expiration after the last valid d
         ->assertJsonPath('franchises.total', 2);
 
     $franchise = Franchise::where('franchise_number', 'F-001')->sole();
+    $this->viewer->givePermissionTo(Permission::create(['name' => 'edit franchise', 'guard_name' => 'web']));
     $this->postJson(route('franchise.update', $franchise), [
         'franchise_number' => $franchise->franchise_number,
         'status' => 'active',
@@ -366,9 +367,10 @@ test('franchise status and filters account for expiration after the last valid d
         ->assertJsonPath('franchises.data.0.status', 'active');
 });
 
-test('page viewers can edit franchise details with validated dates and unique numbers', function () {
+test('franchise editors can update details with validated dates and unique numbers', function () {
     $franchise = Franchise::create(['franchise_number' => 'F-EDIT']);
     Franchise::create(['franchise_number' => 'F-TAKEN']);
+    $this->viewer->givePermissionTo(Permission::create(['name' => 'edit franchise', 'guard_name' => 'web']));
     $payload = ['franchise_number' => 'F-UPDATED', 'ttfo_number' => '00-012', 'status' => 'suspended', 'date_issued' => '2026-01-01', 'expiration_date' => '2027-01-01'];
     $this->actingAs($this->viewer)->postJson(route('franchise.update', $franchise), $payload)->assertOk();
     $this->assertDatabaseHas('franchises', ['id' => $franchise->id, 'franchise_number' => 'F-UPDATED', 'ttfo_number' => '00-012', 'status' => 'suspended']);
@@ -380,11 +382,28 @@ test('page viewers can edit franchise details with validated dates and unique nu
     expect($franchise->fresh()->ttfo_number)->toBeNull();
 });
 
-test('franchise editing requires page access', function () {
+test('the franchise edit action requires view and edit permissions', function () {
     $franchise = Franchise::create(['franchise_number' => 'F-EDIT']);
-    $this->postJson(route('franchise.update', $franchise), [])->assertUnauthorized();
-    $other = User::create(['name' => 'Other', 'username' => 'noaccess', 'password' => 'password']);
-    $this->actingAs($other)->postJson(route('franchise.update', $franchise), [])->assertForbidden();
+    $update = route('franchise.update', $franchise);
+    $detailsUpdate = protectedRecordRoute('franchise.details.update', $franchise);
+    $editPermission = Permission::create(['name' => 'edit franchise', 'guard_name' => 'web']);
+    $payload = ['franchise_number' => 'F-UPDATED', 'status' => 'active'];
+
+    $this->postJson($update, $payload)->assertUnauthorized();
+    $this->actingAs($this->viewer)->get(route('franchise.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('canEditFranchise', false));
+    $this->postJson($update, $payload)->assertForbidden();
+    $this->patchJson($detailsUpdate, $payload)->assertForbidden();
+
+    $this->viewer->givePermissionTo($editPermission);
+    $this->get(route('franchise.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('canEditFranchise', true));
+
+    $this->viewer->revokePermissionTo('view franchise');
+    $this->getJson(route('franchise.index'))->assertForbidden();
+    $this->postJson($update, $payload)->assertForbidden();
+    $this->patchJson($detailsUpdate, $payload)->assertForbidden();
+    expect($franchise->fresh()->franchise_number)->toBe('F-EDIT');
 });
 
 test('page viewers can create franchises with validated fields', function () {

@@ -106,7 +106,7 @@ const draftSections = {
         fields: [{ key: 'certificate_issue_date', label: 'Requested certificate issue date', type: 'date', required: true }],
     },
 }
-const editButtonClass = 'inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#0D47A1] hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-50'
+const editButtonClass = 'inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-900 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-600 disabled:opacity-50'
 const draftEditor = computed(() => draftSections[draftKind.value])
 const linerOptions = computed(() => [
     { value: 'current', label: 'Keep the current liner' },
@@ -365,13 +365,13 @@ onBeforeUnmount(() => request?.abort())
 <template>
     <Teleport to="body">
         <dialog ref="dialog" aria-labelledby="transaction-details-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-7xl overflow-y-auto p-0" :class="transaction?.attachments.length ? 'md:open:flex md:h-[calc(100dvh-2rem)] md:max-w-[100rem] md:flex-col md:overflow-hidden' : ''" @cancel.prevent="!saving && (open = false)" @close="open = false">
-            <div class="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-3 border-b border-blue-100 bg-white px-5 py-3 sm:px-6"><h2 id="transaction-details-title" class="text-lg font-bold text-[#0D47A1]">{{ transaction?.transaction_type_name ? `${transaction.transaction_type_name} details` : 'Transaction details' }}</h2><button type="button" :disabled="saving" aria-label="Close transaction details" class="rounded-lg p-2 hover:bg-blue-50" @click="open = false"><X aria-hidden="true" class="h-5 w-5" /></button></div>
+            <div class="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-3 border-b border-brand-100 bg-white px-5 py-3 sm:px-6"><h2 id="transaction-details-title" class="text-lg font-bold text-brand-900">{{ transaction?.transaction_type_name ? `${transaction.transaction_type_name} details` : 'Transaction details' }}</h2><button type="button" :disabled="saving" aria-label="Close transaction details" class="rounded-lg p-2 hover:bg-brand-50" @click="open = false"><X aria-hidden="true" class="h-5 w-5" /></button></div>
             <p v-if="loading" role="status" class="px-5 py-3 text-sm text-slate-600">Loading...</p><p v-if="errorMessage" role="alert" class="px-5 py-3 text-sm text-red-600">{{ errorMessage }} <button type="button" class="underline" @click="load">Retry</button></p>
             <TransactionAttachments v-if="open && transaction" :key="`${transactionId}:${correction?.open ?? false}`"
                 v-model:flagged="flagged" v-model:replacements="replacements" v-model:additions="additions" :transaction-id="transactionId" :attachments="transaction.attachments"
                 :transaction-type="transaction.transaction_type" :addition-limits="additionLimits" :addition-errors="additionErrors"
                 :selecting-corrections="selectedStatus === 'rejected'" :flagged-attachments="openFlags" :can-resubmit="canResubmit" :saving="saving">
-                    <section class="space-y-2 rounded-xl border border-blue-100 p-4">
+                    <section class="space-y-2 rounded-xl border border-brand-100 p-4">
                         <div class="flex items-center justify-between gap-3">
                             <h3 class="font-semibold text-slate-800">Franchise details</h3>
                             <button v-if="correctionEditors?.franchise_status" type="button" :class="editButtonClass" :disabled="saving" aria-label="Edit franchise details"
@@ -398,9 +398,9 @@ onBeforeUnmount(() => request?.abort())
                             <dt class="font-semibold text-slate-600">Approved by</dt><dd class="break-words">{{ transaction.approver?.name ?? (transaction.status === 'approved' ? 'Unknown' : '—') }}</dd>
                         </dl>
                     </section>
-                    <section class="space-y-2 rounded-xl border border-blue-100 p-4">
+                    <section class="space-y-2 rounded-xl border border-brand-100 p-4">
                         <h3 class="font-semibold text-slate-800">{{ transaction.current_owners.length > 1 ? 'Current owners' : 'Current owner' }}</h3>
-                        <div v-if="transaction.current_owners.length" class="divide-y divide-blue-100">
+                        <div v-if="transaction.current_owners.length" class="divide-y divide-brand-100">
                             <div v-for="owner in transaction.current_owners" :key="owner.id" class="py-2 first:pt-0 last:pb-0">
                                 <button v-if="owner.edit_id" type="button" :class="[editButtonClass, 'float-right']" :disabled="saving" :aria-label="`Edit owner ${formatOwnerName(owner)}`"
                                     @click="editFranchiseRecord('owner', { id: owner.edit_id, owner, started_at: owner.started_at })">
@@ -422,7 +422,7 @@ onBeforeUnmount(() => request?.abort())
                         </div>
                         <p v-else class="text-slate-600">No current owner recorded.</p>
                     </section>
-                    <section v-if="displayedTransfer" class="space-y-2 rounded-xl border border-blue-100 p-4">
+                    <section v-if="displayedTransfer" class="space-y-2 rounded-xl border border-brand-100 p-4">
                         <div class="flex items-center justify-between gap-3">
                             <h3 class="font-semibold text-slate-800">Ownership transfer</h3>
                             <button v-if="canResubmit" type="button" :class="editButtonClass" :disabled="saving" aria-label="Edit ownership transfer" @click="openCorrectionDraft('transfer')">
@@ -452,7 +452,7 @@ onBeforeUnmount(() => request?.abort())
                             </template>
                         </dl>
                     </section>
-                    <section v-if="substitutionVehicles.length" class="space-y-3 rounded-xl border border-blue-100 p-4">
+                    <section v-if="substitutionVehicles.length" class="space-y-3 rounded-xl border border-brand-100 p-4">
                         <div class="flex items-center justify-between gap-3">
                             <h3 class="font-semibold text-slate-800">Vehicle substitution</h3>
                             <button v-if="canResubmit && transaction.substitution_details" type="button" :class="editButtonClass" :disabled="saving"
@@ -474,7 +474,7 @@ onBeforeUnmount(() => request?.abort())
                         </div>
                         <p v-if="transaction.substitution?.reason" class="whitespace-pre-line break-words">{{ transaction.substitution.reason }}</p>
                     </section>
-                    <section v-else class="space-y-2 rounded-xl border border-blue-100 p-4">
+                    <section v-else class="space-y-2 rounded-xl border border-brand-100 p-4">
                         <div class="flex items-center justify-between gap-3">
                             <h3 class="font-semibold text-slate-800">{{ transaction.vehicle_details ? 'Requested vehicle details' : 'Vehicle at filing' }}</h3>
                             <button v-if="canResubmit && (transaction.vehicle_details || correctionEditors?.vehicle_id)" type="button" :class="editButtonClass" :disabled="saving" aria-label="Edit vehicle details"
@@ -504,7 +504,7 @@ onBeforeUnmount(() => request?.abort())
                             <button type="submit" :disabled="saving || !readyToResubmit" class="admin-primary-button">{{ saving ? 'Resubmitting...' : 'Resubmit for review' }}</button>
                         </form>
                     </section>
-                    <section class="space-y-3 rounded-xl border border-blue-100 bg-slate-50 p-4">
+                    <section class="space-y-3 rounded-xl border border-brand-100 bg-slate-50 p-4">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="font-semibold text-slate-800">Report fields</h3>
                             <button v-if="canResubmit" type="button" :disabled="saving" :class="editButtonClass" aria-label="Edit correction remarks" @click="correctionRemarksInput?.focus()">
@@ -524,7 +524,7 @@ onBeforeUnmount(() => request?.abort())
                             <div class="sm:col-span-2"><dt class="text-xs font-medium text-slate-500">Remarks</dt><dd class="mt-1 whitespace-pre-line break-words">{{ transaction.remarks || 'Not recorded' }}</dd></div>
                         </dl>
                     </section>
-                    <section v-if="transaction.approval_details" class="space-y-3 rounded-xl border border-blue-100 p-4">
+                    <section v-if="transaction.approval_details" class="space-y-3 rounded-xl border border-brand-100 p-4">
                         <h3 class="font-semibold text-slate-800">Final approval details</h3>
                         <dl class="grid gap-3 sm:grid-cols-2">
                             <div v-for="field in approvalFields" :key="field.key">
@@ -540,14 +540,14 @@ onBeforeUnmount(() => request?.abort())
                         </button>
                     </div>
                     <button v-if="canApprove" type="button" :disabled="saving" class="admin-primary-button" @click="openApproval">Approve</button>
-                    <form v-if="nextStatuses.length" class="space-y-2 rounded-lg border border-blue-100 p-3" @submit.prevent="updateStatus">
+                    <form v-if="nextStatuses.length" class="space-y-2 rounded-lg border border-brand-100 p-3" @submit.prevent="updateStatus">
                         <label for="next-transaction-status" class="block font-semibold">Change status</label>
                         <div class="flex flex-wrap gap-2">
-                            <select id="next-transaction-status" v-model="selectedStatus" :disabled="saving" class="rounded-lg border border-[#90CAF9] px-3 py-2">
+                            <select id="next-transaction-status" v-model="selectedStatus" :disabled="saving" class="rounded-lg border border-brand-300 px-3 py-2">
                                 <option value="" disabled>Select a status</option>
                                 <option v-for="status in nextStatuses" :key="status" :value="status">{{ status === 'approved' ? approvalLabel() : statusLabels[status] }}</option>
                             </select>
-                            <button type="submit" :disabled="saving || !selectedStatus || (selectedStatus === 'rejected' && !reason.trim())" class="rounded-lg bg-[#0D47A1] px-3 py-2 font-semibold text-white disabled:opacity-50">{{ saving ? 'Saving...' : selectedStatus === 'approved' ? approvalLabel() : selectedStatus === 'rejected' ? statusLabels.rejected : 'Update status' }}</button>
+                            <button type="submit" :disabled="saving || !selectedStatus || (selectedStatus === 'rejected' && !reason.trim())" class="rounded-lg bg-brand-900 px-3 py-2 font-semibold text-white disabled:opacity-50">{{ saving ? 'Saving...' : selectedStatus === 'approved' ? approvalLabel() : selectedStatus === 'rejected' ? statusLabels.rejected : 'Update status' }}</button>
                         </div>
                         <div v-if="selectedStatus === 'rejected'" class="space-y-1.5">
                             <label for="transaction-correction-reason" class="block font-semibold">What needs correcting?</label>
@@ -559,7 +559,7 @@ onBeforeUnmount(() => request?.abort())
                         <p v-else-if="selectedStatus === 'approved'" class="text-gray-600">Transactions in a batch can be endorsed together once each has two staff approvals.</p>
                         <p v-if="statusError" role="alert" class="text-red-600">{{ statusError }}</p>
                     </form>
-                    <section v-if="transaction.renewal" class="space-y-2 rounded-xl border border-blue-100 p-4">
+                    <section v-if="transaction.renewal" class="space-y-2 rounded-xl border border-brand-100 p-4">
                         <div class="flex items-center justify-between gap-3">
                             <h3 class="font-semibold text-slate-800">Renewal</h3>
                             <button v-if="canResubmit" type="button" :class="editButtonClass" :disabled="saving" aria-label="Edit requested renewal dates" @click="openCorrectionDraft('renewal')">
@@ -577,7 +577,7 @@ onBeforeUnmount(() => request?.abort())
         <dialog ref="draftDialog" aria-labelledby="correction-draft-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto p-0">
             <form @submit.prevent="saveCorrectionDraft">
                 <header class="admin-panel-header">
-                    <h2 id="correction-draft-title" class="text-lg font-bold text-[#0D47A1]">{{ draftEditor.title }}</h2>
+                    <h2 id="correction-draft-title" class="text-lg font-bold text-brand-900">{{ draftEditor.title }}</h2>
                 </header>
                 <fieldset class="grid gap-4 p-5 sm:grid-cols-2">
                     <Field v-for="field in draftEditor.fields" :key="field.key" v-model="draft[field.key]"
@@ -585,7 +585,7 @@ onBeforeUnmount(() => request?.abort())
                         :label="field.label" :type="field.type" :required="field.required" :options="field.key === 'liner_id' ? linerOptions : undefined"
                         :errors="correctionFieldErrors" />
                 </fieldset>
-                <footer class="flex justify-end gap-2 border-t border-blue-100 bg-slate-50 p-4">
+                <footer class="flex justify-end gap-2 border-t border-brand-100 bg-slate-50 p-4">
                     <button type="button" class="admin-page-button" @click="draftDialog.close()">Cancel</button>
                     <button type="submit" class="admin-primary-button">Save for resubmission</button>
                 </footer>
@@ -594,7 +594,7 @@ onBeforeUnmount(() => request?.abort())
         <dialog ref="approvalDialog" aria-labelledby="final-approval-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto p-0" @cancel.prevent="!saving && approvalDialog.close()">
             <form @submit.prevent="approve">
                 <header class="admin-panel-header">
-                    <h2 id="final-approval-title" class="text-lg font-bold text-[#0D47A1]">Approve transaction</h2>
+                    <h2 id="final-approval-title" class="text-lg font-bold text-brand-900">Approve transaction</h2>
                     <p v-if="transaction?.franchise" class="mt-1 text-sm text-slate-600">{{ transaction.franchise.franchise_number }}</p>
                 </header>
                 <fieldset :disabled="saving" class="grid gap-4 p-5 sm:grid-cols-2">
@@ -603,7 +603,7 @@ onBeforeUnmount(() => request?.abort())
                     <p v-if="releasesSticker" class="text-sm text-slate-600 sm:col-span-2">Approval records the sticker release for the current year.</p>
                     <p v-if="transaction?.amendment?.transfer" class="text-sm text-slate-600 sm:col-span-2">The ownership transfer<template v-if="transaction.substitution"> and vehicle replacement</template> will take effect on the transfer date.</p>
                 </fieldset>
-                <footer class="flex justify-end gap-2 border-t border-blue-100 bg-slate-50 p-4">
+                <footer class="flex justify-end gap-2 border-t border-brand-100 bg-slate-50 p-4">
                     <button type="button" :disabled="saving" class="admin-page-button" @click="approvalDialog.close()">Cancel</button>
                     <button type="submit" :disabled="saving" class="admin-primary-button">{{ saving ? 'Approving...' : 'Approve transaction' }}</button>
                 </footer>

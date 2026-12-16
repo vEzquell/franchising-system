@@ -102,15 +102,15 @@ onBeforeUnmount(() => request?.abort())
 </script>
 <template>
     <Teleport to="body">
-        <dialog ref="dialog" aria-labelledby="ownership-documents-title" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl border border-[#90CAF9]/50 bg-white p-0 shadow-2xl ring-1 ring-slate-950/5 backdrop:bg-slate-950/60 backdrop:backdrop-blur-xs" @cancel.prevent="close" @close="open = false">
-            <header class="flex items-center justify-between gap-3 border-b border-[#E3F2FD] bg-gradient-to-r from-white to-[#E3F2FD]/25 px-5 py-4 sm:px-6">
+        <dialog ref="dialog" aria-labelledby="ownership-documents-title" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl border border-brand-300/50 bg-white p-0 shadow-2xl ring-1 ring-slate-950/5 backdrop:bg-slate-950/60 backdrop:backdrop-blur-xs" @cancel.prevent="close" @close="open = false">
+            <header class="flex items-center justify-between gap-3 border-b border-brand-100 bg-gradient-to-r from-white to-brand-100/25 px-5 py-4 sm:px-6">
                 <div class="flex items-center gap-3">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E3F2FD] text-[#0D47A1]">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-900">
                         <Paperclip aria-hidden="true" class="h-4 w-4" />
                     </span>
-                    <h2 id="ownership-documents-title" class="text-lg font-bold tracking-tight text-[#0D47A1]">{{ mode === 'add' ? 'Add attachments' : 'View attachments' }}</h2>
+                    <h2 id="ownership-documents-title" class="text-lg font-bold tracking-tight text-brand-900">{{ mode === 'add' ? 'Add attachments' : 'View attachments' }}</h2>
                 </div>
-                <button type="button" :disabled="saving" aria-label="Close attachments dialog" class="rounded-xl p-2 text-slate-500 hover:bg-blue-50 disabled:opacity-50" @click="close"><X aria-hidden="true" class="h-5 w-5" /></button>
+                <button type="button" :disabled="saving" aria-label="Close attachments dialog" class="rounded-xl p-2 text-slate-500 hover:bg-brand-50 disabled:opacity-50" @click="close"><X aria-hidden="true" class="h-5 w-5" /></button>
             </header>
             <p v-if="loading" role="status" class="px-5 py-4 text-sm text-slate-500 sm:px-6">Loading documents...</p>
             <p v-if="errorMessage" role="alert" class="mx-5 my-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 sm:mx-6">{{ errorMessage }} <button type="button" :disabled="saving" class="font-semibold underline" @click="load">Retry</button></p>
@@ -132,7 +132,7 @@ onBeforeUnmount(() => request?.abort())
                 <div v-if="mode === 'view'">
                     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <h3 class="font-semibold">Saved documents</h3>
-                        <button v-if="ownership.attachments.length" type="button" :disabled="loading" class="rounded-lg bg-[#0D47A1] px-3 py-2 font-medium text-white hover:bg-blue-900 disabled:opacity-50" @click="previewDocuments()">Preview all as PDF</button>
+                        <button v-if="ownership.attachments.length" type="button" :disabled="loading" class="rounded-lg bg-brand-900 px-3 py-2 font-medium text-white hover:bg-brand-950 disabled:opacity-50" @click="previewDocuments()">Preview all as PDF</button>
                     </div>
                     <ul v-if="ownership.attachments.length" class="divide-y divide-slate-100 rounded-xl border border-slate-200">
                         <li v-for="attachment in ownership.attachments" :key="attachment.id" class="flex flex-wrap items-center justify-between gap-3 p-3">
@@ -141,7 +141,7 @@ onBeforeUnmount(() => request?.abort())
                                 <p v-if="attachment.document_type" class="break-words text-xs text-gray-500">{{ attachment.document_type }}</p>
                             </div>
                             <div class="flex shrink-0 flex-wrap justify-end gap-2">
-                                <button type="button" :aria-label="`Preview ${attachment.document_name || attachment.original_name}`" class="rounded-lg border border-[#90CAF9] px-3 py-1.5 font-medium text-[#0D47A1] hover:bg-blue-50" @click="previewDocuments(attachment)">Preview</button>
+                                <button type="button" :aria-label="`Preview ${attachment.document_name || attachment.original_name}`" class="rounded-lg border border-brand-300 px-3 py-1.5 font-medium text-brand-900 hover:bg-brand-50" @click="previewDocuments(attachment)">Preview</button>
                                 <button v-if="attachment.franchise_transaction_id === null || canDeleteTransactionAttachments" type="button" :aria-label="`Delete ${attachment.document_name || attachment.original_name}`" class="rounded-lg bg-red-50 px-3 py-1.5 font-medium text-red-700 hover:bg-red-100" @click="confirmDelete(attachment)">Delete</button>
                             </div>
                         </li>
@@ -150,13 +150,13 @@ onBeforeUnmount(() => request?.abort())
                 </div>
                 <form v-else @submit.prevent="submit">
                     <fieldset :disabled="saving"><Attachments v-if="open" v-model="files" :errors="errors" /></fieldset>
-                    <div class="mt-4 flex justify-end gap-3"><button type="button" :disabled="saving" class="rounded-lg border px-4 py-2 text-sm" @click="close">Close</button><button type="submit" :disabled="saving || !files.length" class="rounded-lg bg-[#2196F3] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{{ saving ? 'Uploading...' : 'Upload documents' }}</button></div>
+                    <div class="mt-4 flex justify-end gap-3"><button type="button" :disabled="saving" class="rounded-lg border px-4 py-2 text-sm" @click="close">Close</button><button type="submit" :disabled="saving || !files.length" class="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{{ saving ? 'Uploading...' : 'Upload documents' }}</button></div>
                 </form>
             </div>
         </dialog>
         <dialog ref="deleteDialog" aria-labelledby="attachment-delete-title" aria-describedby="attachment-delete-description" class="admin-dialog fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md p-6" @cancel.prevent="cancelDelete">
             <form @submit.prevent="deleteAttachment">
-                <h2 id="attachment-delete-title" class="mb-3 text-lg font-bold text-[#0D47A1]">Delete attachment</h2>
+                <h2 id="attachment-delete-title" class="mb-3 text-lg font-bold text-brand-900">Delete attachment</h2>
                 <p id="attachment-delete-description" class="break-words text-sm text-gray-700">Permanently delete “{{ attachmentToDelete?.document_name || attachmentToDelete?.original_name }}”<template v-if="attachmentToDelete?.franchise_transaction_id"> from this ownership record and its linked transaction</template>?</p>
                 <p v-if="deleteError" role="alert" class="mt-3 text-sm text-red-600">{{ deleteError }}</p>
                 <div class="mt-5 flex justify-end gap-3">

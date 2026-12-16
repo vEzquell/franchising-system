@@ -108,7 +108,7 @@
 
                             <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
                                 <div class="relative flex-1 sm:w-72">
-                                    <Search aria-hidden="true" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2196F3]" />
+                                    <Search aria-hidden="true" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-700" />
                                     <input
                                         v-model="search"
                                         type="search"
@@ -117,7 +117,7 @@
                                         placeholder="Franchise # or owner..."
                                         class="admin-search pr-9"
                                     />
-                                    <Loader2 v-if="loading" aria-hidden="true" class="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#2196F3]" />
+                                    <Loader2 v-if="loading" aria-hidden="true" class="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-brand-700" />
                                     <button v-else-if="search" type="button" aria-label="Clear search" class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" @click="search = ''">
                                         <X aria-hidden="true" class="h-3.5 w-3.5" />
                                     </button>
@@ -137,13 +137,13 @@
                                     type="button"
                                     :aria-pressed="period === option.value"
                                     class="rounded-full px-3 py-1 text-xs font-semibold transition-colors"
-                                    :class="period === option.value ? 'bg-[#0D47A1] text-white shadow-2xs' : 'bg-[#E3F2FD]/60 text-[#0D47A1]/80 hover:bg-[#E3F2FD] hover:text-[#0D47A1]'"
+                                    :class="period === option.value ? 'bg-brand-900 text-white shadow-2xs' : 'bg-brand-100/60 text-brand-900/80 hover:bg-brand-100 hover:text-brand-900'"
                                     @click="period = option.value"
                                 >
                                     {{ option.label }}
                                 </button>
                             </div>
-                            <p v-if="loading" role="status" class="text-xs font-medium text-[#2196F3]">Updating records…</p>
+                            <p v-if="loading" role="status" class="text-xs font-medium text-brand-700">Updating records…</p>
                         </div>
                     </div>
 
@@ -162,7 +162,7 @@
                                 </tr>
                             </thead>
                             <tbody class="admin-table-body" :class="{ 'opacity-60': loading }">
-                                <tr v-for="(ownership, index) in ownerships.data" :key="ownership.id" class="transition-colors hover:bg-[#E3F2FD]/30">
+                                <tr v-for="(ownership, index) in ownerships.data" :key="ownership.id" class="transition-colors hover:bg-brand-100/30">
                                     <td class="px-5 py-4 font-mono text-xs text-slate-400">{{ ownerships.from + index }}</td>
                                     <td class="px-5 py-4 font-mono font-bold tracking-tight text-slate-900">{{ ownership.franchise?.franchise_number }}</td>
                                     <td class="px-5 py-4 font-medium text-slate-800">{{ fullName(ownership.owner) }}</td>
@@ -177,10 +177,10 @@
                                     <td class="px-5 py-4 text-xs font-medium tabular-nums text-slate-600">{{ ownership.attachments_count }}</td>
                                     <td class="px-5 py-4">
                                         <div class="flex items-center justify-center gap-1.5">
-                                            <button type="button" title="View attachments" :aria-label="`View attachments for ${fullName(ownership.owner)}`" class="rounded-xl border border-slate-200/80 bg-white p-2 text-slate-600 shadow-2xs transition-colors hover:border-[#90CAF9] hover:bg-[#E3F2FD]/60 hover:text-[#0D47A1]" @click="openDocuments(ownership, 'view')">
+                                            <button type="button" title="View attachments" :aria-label="`View attachments for ${fullName(ownership.owner)}`" class="rounded-xl border border-slate-200/80 bg-white p-2 text-slate-600 shadow-2xs transition-colors hover:border-brand-300 hover:bg-brand-100/60 hover:text-brand-900" @click="openDocuments(ownership, 'view')">
                                                 <Eye aria-hidden="true" class="h-4 w-4" />
                                             </button>
-                                            <button type="button" title="Add attachments" :aria-label="`Add attachments for ${fullName(ownership.owner)}`" class="rounded-xl border border-blue-200/80 bg-blue-50/70 p-2 text-[#0D47A1] shadow-2xs transition-colors hover:border-blue-300 hover:bg-blue-100" @click="openDocuments(ownership, 'add')">
+                                            <button type="button" title="Add attachments" :aria-label="`Add attachments for ${fullName(ownership.owner)}`" class="rounded-xl border border-brand-200/80 bg-brand-50/70 p-2 text-brand-900 shadow-2xs transition-colors hover:border-brand-300 hover:bg-brand-100" @click="openDocuments(ownership, 'add')">
                                                 <Paperclip aria-hidden="true" class="h-4 w-4" />
                                             </button>
                                         </div>
@@ -188,7 +188,7 @@
                                 </tr>
                                 <tr v-if="!ownerships.data.length">
                                     <td colspan="8" class="px-5 py-16 text-center">
-                                        <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E3F2FD] text-[#2196F3]">
+                                        <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-100 text-brand-700">
                                             <FileText aria-hidden="true" class="h-6 w-6" />
                                         </div>
                                         <p class="text-sm font-semibold text-slate-800">No ownership records found</p>

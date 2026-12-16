@@ -614,6 +614,7 @@ test('a returned filing tells its filer which scan to replace and starts review 
         ->assertJsonMissingPath('transaction.current_owners.0.edit_id');
     $this->staff->givePermissionTo(
         Permission::findOrCreate('view franchise', 'web'),
+        Permission::findOrCreate('edit franchise', 'web'),
         Permission::findOrCreate('view owners', 'web'),
     );
     $details = $this->actingAs($this->staff)->getJson($detailsUrl)->assertOk()
@@ -1055,11 +1056,17 @@ test('renewal details show the current owner, franchise and assigned vehicle', f
     $this->staff->givePermissionTo(Permission::create(['name' => 'view franchise', 'guard_name' => 'web']));
     $this->getJson($url)->assertOk()
         ->assertJsonPath('can_edit_missing', true)
+        ->assertJsonPath('can_edit_franchise', false)
         ->assertJsonCount(0, 'current_ownerships')
         ->assertJsonPath('vehicles.0.edit_id', $vehicle->id);
+    $this->patchJson($franchiseUpdate, $franchiseDetails)->assertForbidden();
 
-    $this->staff->givePermissionTo(Permission::create(['name' => 'view owners', 'guard_name' => 'web']));
+    $this->staff->givePermissionTo(
+        Permission::create(['name' => 'edit franchise', 'guard_name' => 'web']),
+        Permission::create(['name' => 'view owners', 'guard_name' => 'web']),
+    );
     $this->getJson($url)->assertOk()
+        ->assertJsonPath('can_edit_franchise', true)
         ->assertJsonCount(1, 'current_ownerships')
         ->assertJsonPath('current_ownerships.0.id', $ownership->id)
         ->assertJsonPath('current_ownerships.0.owner.contact_number', '09123456789');
@@ -1305,6 +1312,8 @@ test('renewal filing can fill missing TTFO and vehicle numbers without overwriti
     $this->staff->givePermissionTo(Permission::create(['name' => 'view franchise', 'guard_name' => 'web']));
     $this->postJson($url, ['franchise_id' => $payload['franchise_id'], 'filings' => [[...$filing, 'transaction_type' => 'transfer']]])
         ->assertUnprocessable()->assertJsonValidationErrors('filings.0.renewal_details');
+    $this->postJson($url, $payload)->assertForbidden();
+    $this->staff->givePermissionTo(Permission::create(['name' => 'edit franchise', 'guard_name' => 'web']));
 
     $stale = $filing;
     $stale['renewal_details']['vehicle_id'] = recordReference(Vehicle::create(['make_type' => 'Yamaha']));

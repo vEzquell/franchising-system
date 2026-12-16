@@ -53,7 +53,7 @@ class FranchiseTransactionController extends Controller
         $correction = $corrections->latest($transaction, $this->references);
         $canResubmit = $transaction->status === 'rejected' && ($correction['open'] ?? false) && $transaction->created_by === $reviewer->id;
         $franchise = $transaction->franchise;
-        $canEditFranchise = $canResubmit && $franchise !== null && $reviewer->can('view franchise');
+        $canEditRelatedRecords = $canResubmit && $franchise !== null && $reviewer->can('view franchise');
         $currentOwners = $franchise === null ? [] : $franchises->currentOwnerships(
             $franchise,
             showContacts: $showOwnerContacts,
@@ -62,10 +62,10 @@ class FranchiseTransactionController extends Controller
         )->filter(fn (FranchiseOwnership $ownership): bool => $ownership->owner !== null)
             ->map(fn (FranchiseOwnership $ownership): array => [
                 ...$this->references->serialize($ownership->owner),
-                ...($canEditFranchise && $showOwnerContacts ? ['edit_id' => $ownership->id, 'started_at' => $ownership->started_at->toDateString()] : []),
+                ...($canEditRelatedRecords && $showOwnerContacts ? ['edit_id' => $ownership->id, 'started_at' => $ownership->started_at->toDateString()] : []),
             ])->values()->all();
         $filingVehicle = $transaction->filingVehicle;
-        $canEditFilingVehicle = $canEditFranchise && $filingVehicle !== null
+        $canEditFilingVehicle = $canEditRelatedRecords && $filingVehicle !== null
             && $franchise->vehicleAssignments()->current()->where('vehicle_id', $filingVehicle->id)->exists();
         $transfer = $transaction->transfer_details;
         if ($transfer !== null && ! ($showOwnerContacts || $canProcess || $transaction->created_by === $reviewer->id)) {
@@ -92,7 +92,7 @@ class FranchiseTransactionController extends Controller
                 'totalMegabytes' => FileFranchiseTransactionsRequest::MAX_TOTAL_ATTACHMENT_MEGABYTES,
             ] : null,
             'correction_editors' => $canResubmit ? [
-                'franchise_status' => $canEditFranchise ? $franchise->recorded_status : null,
+                'franchise_status' => $canEditRelatedRecords && $reviewer->can('edit franchise') ? $franchise->recorded_status : null,
                 'vehicle_id' => $canEditFilingVehicle ? $filingVehicle->id : null,
                 ...($transfer !== null ? [
                     'transfer_liner_id' => isset($transfer['liner_id']) ? $this->references->encrypt('liners', $transfer['liner_id']) : null,
@@ -373,8 +373,9 @@ class FranchiseTransactionController extends Controller
 
     public function renewalDetails(Request $request, Franchise $franchise, FranchiseServices $franchises): JsonResponse
     {
-        $canEditFranchise = $request->user()->can('view franchise');
-        $canEditOwner = $canEditFranchise && $request->user()->can('view owners');
+        $user = $request->user();
+        $canViewFranchise = $user->can('view franchise');
+        $canEditOwner = $canViewFranchise && $user->can('view owners');
         $ownerships = $franchises->currentOwnerships($franchise, $canEditOwner, false, false)
             ->filter(fn (FranchiseOwnership $ownership): bool => $ownership->owner !== null)->values();
         $withTrailingPeriod = static function (?string $value): ?string {
@@ -393,11 +394,14 @@ class FranchiseTransactionController extends Controller
             ->orderByDesc('started_at')->orderByDesc('id')->get()->pluck('vehicle')->filter()
             ->map(fn (Vehicle $vehicle): array => [
                 ...$this->references->serialize($vehicle),
-                ...($canEditFranchise ? ['edit_id' => $vehicle->id] : []),
+                ...($canViewFranchise ? ['edit_id' => $vehicle->id] : []),
             ])->values();
 
         return response()->json([
-            'franchise' => $franchise->only(['franchise_number', 'status', 'recorded_status', 'date_issued', 'expiration_date', 'ttfo_number']),
+            'franchise' => [
+                ...$franchise->only(['franchise_number', 'status', 'recorded_status', 'date_issued', 'expiration_date', 'ttfo_number']),
+                ...($canViewFranchise && $vehicles->isEmpty() ? ['id' => $franchise->id] : []),
+            ],
             'owners' => $owners,
             'current_ownerships' => $canEditOwner ? $ownerships->map(fn (FranchiseOwnership $ownership): array => $ownership->only(['id', 'started_at', 'owner'])) : [],
             'vehicles' => $vehicles,
@@ -405,7 +409,8 @@ class FranchiseTransactionController extends Controller
                 'current_liner' => $franchise->liner?->only(['name', 'route']),
                 'liners' => $this->linerOptions(),
             ] : []),
-            'can_edit_missing' => $canEditFranchise,
+            'can_edit_missing' => $canViewFranchise,
+            'can_edit_franchise' => $canViewFranchise && $user->can('edit franchise'),
         ])->header('Cache-Control', 'private, no-store');
     }
 

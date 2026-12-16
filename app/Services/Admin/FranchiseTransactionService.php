@@ -391,6 +391,8 @@ class FranchiseTransactionService
         abort_unless($creator->can('view franchise'), 403);
 
         if (filled($ttfoNumber) && $franchise->ttfo_number !== $ttfoNumber) {
+            abort_unless($creator->can('edit franchise'), 403);
+
             if (filled($franchise->ttfo_number)) {
                 throw ValidationException::withMessages(["{$field}.ttfo_number" => 'A TTFO number is already recorded. Refresh the renewal details.']);
             }

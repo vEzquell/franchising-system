@@ -129,33 +129,33 @@ onBeforeUnmount(() => request?.abort())
         <dialog ref="dialog" aria-labelledby="batch-report-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-6xl overflow-y-auto p-0" @cancel.prevent="open = false">
             <header class="admin-panel-header sticky top-0 z-10 flex items-center justify-between gap-3">
                 <div class="flex min-w-0 items-center gap-3">
-                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E3F2FD] text-[#0D47A1]"><Layers aria-hidden="true" class="h-5 w-5" /></span>
+                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-900"><Layers aria-hidden="true" class="h-5 w-5" /></span>
                     <div>
-                        <h2 id="batch-report-title" class="text-xl font-bold text-[#0D47A1]">{{ previewExcel ? 'Excel preview' : 'Transaction batch report' }}</h2>
+                        <h2 id="batch-report-title" class="text-xl font-bold text-brand-900">{{ previewExcel ? 'Excel preview' : 'Transaction batch report' }}</h2>
                         <p class="mt-1 text-xs text-slate-500">Up to 100 transactions per batch, in filing order</p>
                     </div>
                 </div>
-                <button type="button" autofocus aria-label="Close batch report" class="rounded-xl p-2 text-slate-500 hover:bg-blue-50" @click="open = false"><X aria-hidden="true" class="h-5 w-5" /></button>
+                <button type="button" autofocus aria-label="Close batch report" class="rounded-xl p-2 text-slate-500 hover:bg-brand-50" @click="open = false"><X aria-hidden="true" class="h-5 w-5" /></button>
             </header>
 
-            <div class="flex flex-wrap items-end justify-between gap-4 border-b border-blue-100 bg-slate-50/60 px-5 py-4 sm:px-6">
+            <div class="flex flex-wrap items-end justify-between gap-4 border-b border-brand-100 bg-slate-50/60 px-5 py-4 sm:px-6">
                 <div class="flex min-w-0 flex-wrap items-end gap-3">
                     <label class="grid min-w-40 max-w-full gap-1 text-xs font-semibold text-slate-700 sm:max-w-xs">
                         Transaction type
-                        <select v-model="type" :disabled="Boolean(batchAction)" class="w-full min-w-0 rounded-xl border border-blue-200 bg-white px-3 py-2 text-sm font-normal">
+                        <select v-model="type" :disabled="Boolean(batchAction)" class="w-full min-w-0 rounded-xl border border-brand-200 bg-white px-3 py-2 text-sm font-normal">
                             <option value="" disabled>Select a type</option>
                             <option v-for="option in types" :key="option.value" :value="option.value">{{ option.label }}</option>
                         </select>
                     </label>
                     <label class="grid gap-1 text-xs font-semibold text-slate-700">
                         Batch
-                        <select v-model="batch" :disabled="!type || loading || Boolean(batchAction)" class="rounded-xl border border-blue-200 bg-white px-3 py-2 text-sm font-normal disabled:opacity-50">
+                        <select v-model="batch" :disabled="!type || loading || Boolean(batchAction)" class="rounded-xl border border-brand-200 bg-white px-3 py-2 text-sm font-normal disabled:opacity-50">
                             <option v-for="number in lastBatch" :key="number" :value="number">Batch {{ number }}</option>
                         </select>
                     </label>
                     <label class="grid min-w-32 gap-1 text-xs font-semibold text-slate-700">
                         Filing status
-                        <select v-model="status" :disabled="Boolean(batchAction)" class="rounded-xl border border-blue-200 bg-white px-3 py-2 text-sm font-normal capitalize">
+                        <select v-model="status" :disabled="Boolean(batchAction)" class="rounded-xl border border-brand-200 bg-white px-3 py-2 text-sm font-normal capitalize">
                             <option value="">All statuses</option>
                             <option v-for="value in statuses" :key="value" :value="value">{{ statusLabel(value) }}</option>
                         </select>
@@ -176,7 +176,7 @@ onBeforeUnmount(() => request?.abort())
             <p v-else-if="errorMessage" role="alert" class="p-6 text-sm text-red-700">{{ errorMessage }} <button type="button" class="font-semibold underline" @click="load()">Retry</button></p>
             <p v-else-if="!type" class="p-6 text-sm text-slate-500">Select a transaction type.</p>
             <template v-else-if="report">
-                <div v-if="report.batch_status" class="flex flex-wrap items-center justify-between gap-3 border-b border-blue-100 px-5 py-3 text-sm sm:px-6">
+                <div v-if="report.batch_status" class="flex flex-wrap items-center justify-between gap-3 border-b border-brand-100 px-5 py-3 text-sm sm:px-6">
                     <div>
                         <p class="font-semibold capitalize text-slate-800">Batch {{ report.current_page }} · {{ report.batch_status }}</p>
                         <p v-if="report.submitted_at" class="text-slate-600">{{ new Date(report.submitted_at).toLocaleString() }}<span v-if="report.submitted_by"> · {{ report.submitted_by }}</span></p>
@@ -195,14 +195,14 @@ onBeforeUnmount(() => request?.abort())
                 </div>
                 <div ref="tableViewport" class="max-h-[55dvh] overflow-auto">
                     <table class="w-full min-w-[880px] text-left text-sm">
-                        <thead class="admin-table-head sticky top-0 bg-[#E3F2FD]">
-                            <tr :class="{ 'divide-x divide-blue-200': previewExcel }">
+                        <thead class="admin-table-head sticky top-0 bg-brand-100">
+                            <tr :class="{ 'divide-x divide-brand-200': previewExcel }">
                                 <th v-for="heading in ['No.', 'Name', 'SC No.', 'TTFO No.', 'Plate No.', 'MV File No.', 'Remarks']" :key="heading" scope="col" class="px-4 py-3">{{ heading }}</th>
                                 <th v-if="!previewExcel" scope="col" class="px-4 py-3">View</th>
                             </tr>
                         </thead>
                         <tbody class="admin-table-body">
-                            <tr v-for="(row, index) in visibleRows" :key="row.id" :class="{ 'divide-x divide-blue-100': previewExcel }">
+                            <tr v-for="(row, index) in visibleRows" :key="row.id" :class="{ 'divide-x divide-brand-100': previewExcel }">
                                 <td class="px-4 py-3 text-slate-500">{{ pageOffset + index + 1 }}</td>
                                 <td class="px-4 py-3 font-medium">{{ row.name || '—' }}</td>
                                 <td class="whitespace-nowrap px-4 py-3 font-mono font-semibold">{{ row.sc_number || '—' }}</td>

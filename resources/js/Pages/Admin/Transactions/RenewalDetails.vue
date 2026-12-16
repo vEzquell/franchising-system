@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { Pencil } from 'lucide-vue-next'
+import { Pencil, Plus } from 'lucide-vue-next'
 import { formatOwnerName as ownerName } from '@/lib/formatOwnerName'
+import AssignVehicle from '../Franchise/AssignVehicle.vue'
 import EditFranchiseSection from '../Franchise/EditFranchiseSection.vue'
 
 const emit = defineEmits(['saved'])
@@ -13,6 +14,7 @@ const props = defineProps({
     disabled: Boolean,
 })
 const sectionEditor = ref(null)
+const assignVehicleOpen = ref(false)
 
 const vehicleDetails = [
     { name: 'make_type', label: 'Make / type' },
@@ -21,8 +23,8 @@ const vehicleDetails = [
     { name: 'motor_number', label: 'Motor number' },
     { name: 'chassis_number', label: 'Chassis number' },
 ]
-const canFillTTFO = computed(() => props.details.can_edit_missing && !props.details.franchise.ttfo_number?.trim())
-const editButtonClass = 'inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#0D47A1] hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-50'
+const canFillTTFO = computed(() => props.details.can_edit_franchise && !props.details.franchise.ttfo_number?.trim())
+const editButtonClass = 'inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-900 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-600 disabled:opacity-50'
 
 function canFillVehicleField(name, vehicle) {
     return (name === 'plate_number' || name === 'mv_file_no')
@@ -49,10 +51,10 @@ function editVehicle(vehicle) {
 </script>
 
 <template>
-    <section aria-labelledby="renewal-details-title" class="space-y-4 rounded-xl border border-blue-100 p-4 text-sm">
+    <section aria-labelledby="renewal-details-title" class="space-y-4 rounded-xl border border-brand-100 p-4 text-sm">
         <div class="flex items-center justify-between gap-3">
-            <h3 id="renewal-details-title" class="font-semibold text-[#0D47A1]">RENEWAL DETAILS</h3>
-            <button v-if="details.can_edit_missing" type="button" :class="editButtonClass" :disabled="disabled" aria-label="Edit franchise details" @click="editFranchise">
+            <h3 id="renewal-details-title" class="font-semibold text-brand-900">RENEWAL DETAILS</h3>
+            <button v-if="details.can_edit_franchise" type="button" :class="editButtonClass" :disabled="disabled" aria-label="Edit franchise details" @click="editFranchise">
                 <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
             </button>
         </div>
@@ -79,14 +81,14 @@ function editVehicle(vehicle) {
                     <template v-else>TTFO No.</template>
                 </dt>
                 <dd class="mt-1 text-slate-900">
-                    <input v-if="canFillTTFO" id="renewal-ttfo-number" v-model="fields.ttfo_number" type="text" maxlength="50" :aria-invalid="!!errors['renewal_details.ttfo_number']" aria-describedby="renewal-ttfo-error" class="w-full rounded-lg border border-blue-200 px-3 py-2" />
+                    <input v-if="canFillTTFO" id="renewal-ttfo-number" v-model="fields.ttfo_number" type="text" maxlength="50" :aria-invalid="!!errors['renewal_details.ttfo_number']" aria-describedby="renewal-ttfo-error" class="w-full rounded-lg border border-brand-200 px-3 py-2" />
                     <span v-else class="break-words">{{ details.franchise.ttfo_number?.trim() || 'Not recorded' }}</span>
                     <p id="renewal-ttfo-error" v-if="errors['renewal_details.ttfo_number']" role="alert" class="mt-1 text-red-700">{{ errors['renewal_details.ttfo_number'] }}</p>
                 </dd>
             </div>
         </dl>
 
-        <div class="space-y-3 border-t border-blue-100 pt-3">
+        <div class="space-y-3 border-t border-brand-100 pt-3">
             <div v-for="ownership in details.current_ownerships" :key="ownership.id" class="space-y-2">
                 <div class="flex items-center justify-between gap-3">
                     <h4 class="font-semibold text-slate-800">Current owner</h4>
@@ -111,10 +113,16 @@ function editVehicle(vehicle) {
             </template>
         </div>
 
-        <div class="space-y-3 border-t border-blue-100 pt-3">
+        <div class="space-y-3 border-t border-brand-100 pt-3">
             <template v-if="!details.vehicles.length">
-                <h4 class="font-semibold text-slate-800">Current vehicle</h4>
+                <div class="flex items-center justify-between gap-3">
+                    <h4 class="font-semibold text-slate-800">Current vehicle</h4>
+                    <button v-if="details.franchise.id" type="button" :class="editButtonClass" :disabled="disabled" @click="assignVehicleOpen = true">
+                        <Plus aria-hidden="true" class="h-3.5 w-3.5" /> Add vehicle
+                    </button>
+                </div>
                 <p class="text-slate-600">No current vehicle assigned.</p>
+                <AssignVehicle v-if="details.franchise.id" v-model:open="assignVehicleOpen" :franchise="details.franchise" @assigned="emit('saved', 'vehicle')" />
             </template>
             <div v-for="vehicle in details.vehicles" :key="vehicle.id" class="space-y-2">
                 <div class="flex items-center justify-between gap-3">
@@ -130,7 +138,7 @@ function editVehicle(vehicle) {
                             <template v-else>{{ field.label }}</template>
                         </dt>
                         <dd class="mt-1 text-slate-900">
-                            <input v-if="canFillVehicleField(field.name, vehicle)" :id="`renewal-${field.name}`" v-model="fields[field.name]" type="text" :maxlength="field.max" :aria-invalid="!!errors[`renewal_details.${field.name}`]" :aria-describedby="errors[`renewal_details.${field.name}`] ? `renewal-${field.name}-error` : undefined" class="w-full rounded-lg border border-blue-200 px-3 py-2" />
+                            <input v-if="canFillVehicleField(field.name, vehicle)" :id="`renewal-${field.name}`" v-model="fields[field.name]" type="text" :maxlength="field.max" :aria-invalid="!!errors[`renewal_details.${field.name}`]" :aria-describedby="errors[`renewal_details.${field.name}`] ? `renewal-${field.name}-error` : undefined" class="w-full rounded-lg border border-brand-200 px-3 py-2" />
                             <span v-else class="break-words">{{ vehicle[field.name]?.trim() || 'Not recorded' }}</span>
                             <p v-if="canFillVehicleField(field.name, vehicle) && errors[`renewal_details.${field.name}`]" :id="`renewal-${field.name}-error`" role="alert" class="mt-1 text-red-700">{{ errors[`renewal_details.${field.name}`] }}</p>
                         </dd>

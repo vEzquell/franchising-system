@@ -74,7 +74,7 @@ onMounted(() => showPreview())
             <section aria-labelledby="transaction-attachments-title" class="min-w-0 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h3 id="transaction-attachments-title" class="font-semibold text-slate-800">Attachments</h3>
-                    <button v-if="attachments.length" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 px-3 py-2 text-sm font-medium text-[#0D47A1] hover:bg-blue-50" @click="showPreview()">
+                    <button v-if="attachments.length" type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 px-3 py-2 text-sm font-medium text-brand-900 hover:bg-brand-50" @click="showPreview()">
                         <Files aria-hidden="true" class="h-4 w-4" /> Preview all
                     </button>
                 </div>
@@ -91,10 +91,10 @@ onMounted(() => showPreview())
                             <p v-if="flaggedAttachments.includes(attachment.id)" class="mt-0.5 text-xs font-semibold text-red-800">Rescan requested</p>
                         </div>
                         <div class="flex shrink-0 items-center gap-2">
-                            <button type="button" :aria-label="`View ${attachmentLabel(attachment)}`" class="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1.5 font-medium text-[#0D47A1] hover:bg-blue-100" @click="showPreview(attachment)">
+                            <button type="button" :aria-label="`View ${attachmentLabel(attachment)}`" class="inline-flex items-center gap-1.5 rounded-lg bg-brand-50 px-2.5 py-1.5 font-medium text-brand-900 hover:bg-brand-100" @click="showPreview(attachment)">
                                 <Eye aria-hidden="true" class="h-4 w-4" /> View
                             </button>
-                            <a :href="route(downloadRoute, [transactionId, attachment.id])" :aria-label="`Download ${attachmentLabel(attachment)}`" class="rounded-lg p-1.5 text-[#0D47A1] hover:bg-blue-50">
+                            <a :href="route(downloadRoute, [transactionId, attachment.id])" :aria-label="`Download ${attachmentLabel(attachment)}`" class="rounded-lg p-1.5 text-brand-900 hover:bg-brand-50">
                                 <Download aria-hidden="true" class="h-4 w-4" />
                             </a>
                         </div>
@@ -102,7 +102,7 @@ onMounted(() => showPreview())
                             <button type="button" :disabled="saving" class="admin-page-button" @click="startScan(attachment)">
                                 <ScanLine aria-hidden="true" class="h-4 w-4" /> Rescan
                             </button>
-                            <label class="admin-page-button cursor-pointer focus-within:ring-2 focus-within:ring-blue-500">
+                            <label class="admin-page-button cursor-pointer focus-within:ring-2 focus-within:ring-brand-600">
                                 Upload replacement
                                 <input type="file" accept="application/pdf,image/jpeg,image/png" class="sr-only" :disabled="saving"
                                     :aria-label="`Upload replacement for ${attachmentLabel(attachment)}`" @change="addUpload($event, attachment)" />

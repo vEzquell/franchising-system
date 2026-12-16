@@ -202,15 +202,15 @@ async function submit() {
 
 <template>
     <Teleport to="body">
-        <dialog ref="dialog" aria-labelledby="add-ownership-title" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl border border-[#90CAF9]/50 bg-white p-0 shadow-2xl ring-1 ring-slate-950/5 backdrop:bg-slate-950/60 backdrop:backdrop-blur-xs" @cancel.prevent="!saving && dialog.close()" @close="emit('close')">
-            <header class="flex items-center justify-between gap-3 border-b border-[#E3F2FD] bg-gradient-to-r from-white to-[#E3F2FD]/25 px-5 py-4 sm:px-6">
+        <dialog ref="dialog" aria-labelledby="add-ownership-title" class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl border border-brand-300/50 bg-white p-0 shadow-2xl ring-1 ring-slate-950/5 backdrop:bg-slate-950/60 backdrop:backdrop-blur-xs" @cancel.prevent="!saving && dialog.close()" @close="emit('close')">
+            <header class="flex items-center justify-between gap-3 border-b border-brand-100 bg-gradient-to-r from-white to-brand-100/25 px-5 py-4 sm:px-6">
                 <div class="flex items-center gap-3">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E3F2FD] text-[#0D47A1]">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-900">
                         <FileText aria-hidden="true" class="h-4 w-4" />
                     </span>
-                    <h2 id="add-ownership-title" class="text-lg font-bold tracking-tight text-[#0D47A1]">Add previous ownership</h2>
+                    <h2 id="add-ownership-title" class="text-lg font-bold tracking-tight text-brand-900">Add previous ownership</h2>
                 </div>
-                <button type="button" aria-label="Close" :disabled="saving" class="rounded-xl p-2 text-slate-500 hover:bg-blue-50 disabled:opacity-50" @click="dialog.close()"><X aria-hidden="true" class="h-5 w-5" /></button>
+                <button type="button" aria-label="Close" :disabled="saving" class="rounded-xl p-2 text-slate-500 hover:bg-brand-50 disabled:opacity-50" @click="dialog.close()"><X aria-hidden="true" class="h-5 w-5" /></button>
             </header>
             <form @submit.prevent="submit">
                 <p v-if="errorMessage" role="alert" class="mx-5 mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 sm:mx-6">{{ errorMessage }}</p>
@@ -220,7 +220,7 @@ async function submit() {
                     <div>
                         <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                             <label :for="ownerMode === 'existing' ? 'previous-ownership-owner' : 'previous-owner-first-name'" class="text-sm font-medium text-gray-700">Previous owner</label>
-                            <button v-if="canCreateOwner" type="button" class="text-sm font-medium text-[#0D47A1] underline" @click="ownerMode = ownerMode === 'existing' ? 'new' : 'existing'">
+                            <button v-if="canCreateOwner" type="button" class="text-sm font-medium text-brand-900 underline" @click="ownerMode = ownerMode === 'existing' ? 'new' : 'existing'">
                                 {{ ownerMode === 'existing' ? 'Add a new owner' : 'Choose an existing owner' }}
                             </button>
                         </div>
@@ -240,17 +240,17 @@ async function submit() {
                                 :aria-activedescendant="ownersExpanded && activeOwner >= 0 ? `previous-owner-option-${activeOwner}` : undefined"
                                 :aria-invalid="!!errors.franchise_owner_id"
                                 :aria-describedby="errors.franchise_owner_id ? 'previous-owner-error' : undefined"
-                                class="w-full rounded-xl border border-[#90CAF9]/80 bg-slate-50/50 px-3 py-2.5 text-sm focus:border-[#2196F3] focus:bg-white focus:outline-none focus:ring-3 focus:ring-[#90CAF9]/40"
+                                class="w-full rounded-xl border border-brand-300/80 bg-slate-50/50 px-3 py-2.5 text-sm focus:border-brand-700 focus:bg-white focus:outline-none focus:ring-3 focus:ring-brand-300/40"
                                 @input="searchOwners"
                                 @focus="!selectedOwner && openOwnerSearch()"
                                 @keydown="ownerKeydown"
                             />
-                            <div v-if="ownersExpanded" class="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-blue-100 bg-white shadow-lg">
+                            <div v-if="ownersExpanded" class="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-brand-100 bg-white shadow-lg">
                                 <p v-if="loadingOwners" role="status" class="p-3 text-sm text-gray-500">Searching for owners…</p>
                                 <p v-else-if="ownerSearchError" role="alert" class="p-3 text-sm text-red-600">{{ ownerSearchError }} <button type="button" class="underline" @click="loadOwners">Retry</button></p>
                                 <p v-else-if="!ownerOptions.length" role="status" class="p-3 text-sm text-gray-500">No matching owners.</p>
                                 <ul id="previous-owner-results" role="listbox" aria-label="Matching owners">
-                                    <li v-for="(option, index) in ownerOptions" :id="`previous-owner-option-${index}`" :key="option.id" role="option" :aria-selected="index === activeOwner" class="cursor-pointer px-3 py-2 text-sm hover:bg-blue-50" :class="{ 'bg-blue-50': index === activeOwner }" @mousedown.prevent @click="chooseOwner(option)">
+                                    <li v-for="(option, index) in ownerOptions" :id="`previous-owner-option-${index}`" :key="option.id" role="option" :aria-selected="index === activeOwner" class="cursor-pointer px-3 py-2 text-sm hover:bg-brand-50" :class="{ 'bg-brand-50': index === activeOwner }" @mousedown.prevent @click="chooseOwner(option)">
                                         {{ formatOwnerName(option) }}
                                         <span v-if="option.latest_franchise_number" class="block text-xs text-slate-500">Latest franchise {{ option.latest_franchise_number }}</span>
                                     </li>
@@ -264,15 +264,15 @@ async function submit() {
                         <div v-if="ownerMode === 'new' || selectedOwner" class="grid gap-3 sm:grid-cols-2" :class="{ 'mt-3': ownerMode === 'existing' }">
                             <div v-for="field in ownerFields" :key="field.key">
                                 <label :for="`previous-owner-${field.key.replace('_', '-')}`" class="mb-1 block text-sm">{{ field.label }}</label>
-                                <input v-if="ownerMode === 'new'" :id="`previous-owner-${field.key.replace('_', '-')}`" v-model="owner[field.key]" v-uppercase :required="field.required" :maxlength="field.key === 'suffix' ? 20 : 50" class="w-full rounded-xl border border-[#90CAF9]/80 bg-slate-50/50 px-3 py-2.5 text-sm" />
-                                <input v-else :id="`previous-owner-${field.key.replace('_', '-')}`" :value="selectedOwner[field.key] ?? ''" readonly class="w-full rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2.5 text-sm text-slate-700" />
+                                <input v-if="ownerMode === 'new'" :id="`previous-owner-${field.key.replace('_', '-')}`" v-model="owner[field.key]" v-uppercase :required="field.required" :maxlength="field.key === 'suffix' ? 20 : 50" class="w-full rounded-xl border border-brand-300/80 bg-slate-50/50 px-3 py-2.5 text-sm" />
+                                <input v-else :id="`previous-owner-${field.key.replace('_', '-')}`" :value="selectedOwner[field.key] ?? ''" readonly class="w-full rounded-xl border border-brand-100 bg-brand-50/70 px-3 py-2.5 text-sm text-slate-700" />
                                 <p v-if="ownerMode === 'new' && errors[`owner.${field.key}`]" role="alert" class="mt-1 text-sm text-red-600">{{ errors[`owner.${field.key}`] }}</p>
                             </div>
                             <p v-if="ownerMode === 'new' && errors.owner" role="alert" class="text-sm text-red-600 sm:col-span-2">{{ errors.owner }}</p>
                         </div>
                         <div v-if="ownerMode === 'new'" aria-live="polite">
-                            <div v-if="nameMatches.length" class="mt-3 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm">
-                                <p class="font-semibold text-[#0D47A1]">Possible existing owners</p>
+                            <div v-if="nameMatches.length" class="mt-3 rounded-lg border border-brand-100 bg-brand-50 p-3 text-sm">
+                                <p class="font-semibold text-brand-900">Possible existing owners</p>
                                 <ul class="mt-1 max-h-40 overflow-y-auto">
                                     <li v-for="match in nameMatches" :key="match.id">
                                         <button type="button" class="w-full rounded px-2 py-1.5 text-left hover:bg-white focus-visible:bg-white" @click="chooseNameMatch(match)">
@@ -286,7 +286,7 @@ async function submit() {
                             <div v-if="errors.confirm_distinct_owner" class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                                 <p id="distinct-owner-error" role="alert">{{ errors.confirm_distinct_owner }}</p>
                                 <label class="mt-2 flex items-start gap-2 font-medium">
-                                    <input v-model="confirmDistinctOwner" type="checkbox" aria-describedby="distinct-owner-error" class="mt-0.5 h-4 w-4 shrink-0 accent-[#0D47A1]" />
+                                    <input v-model="confirmDistinctOwner" type="checkbox" aria-describedby="distinct-owner-error" class="mt-0.5 h-4 w-4 shrink-0 accent-brand-900" />
                                     This is a different person with the same name.
                                 </label>
                             </div>
@@ -296,21 +296,21 @@ async function submit() {
                     <div class="grid gap-3 sm:grid-cols-2">
                         <div>
                             <label for="previous-ownership-started" class="mb-1 block text-sm font-medium text-gray-700">Start date</label>
-                            <input id="previous-ownership-started" v-model="startedAt" type="date" required :max="endedAt || today" class="w-full min-w-0 rounded-xl border border-[#90CAF9]/80 bg-slate-50/50 px-3 py-2.5 text-sm" />
+                            <input id="previous-ownership-started" v-model="startedAt" type="date" required :max="endedAt || today" class="w-full min-w-0 rounded-xl border border-brand-300/80 bg-slate-50/50 px-3 py-2.5 text-sm" />
                             <p v-if="errors.started_at" role="alert" class="mt-1 text-sm text-red-600">{{ errors.started_at }}</p>
                         </div>
                         <div>
                             <label for="previous-ownership-ended" class="mb-1 block text-sm font-medium text-gray-700">End date</label>
-                            <input id="previous-ownership-ended" v-model="endedAt" type="date" required :min="startedAt || undefined" :max="today" class="w-full min-w-0 rounded-xl border border-[#90CAF9]/80 bg-slate-50/50 px-3 py-2.5 text-sm" />
+                            <input id="previous-ownership-ended" v-model="endedAt" type="date" required :min="startedAt || undefined" :max="today" class="w-full min-w-0 rounded-xl border border-brand-300/80 bg-slate-50/50 px-3 py-2.5 text-sm" />
                             <p v-if="errors.ended_at" role="alert" class="mt-1 text-sm text-red-600">{{ errors.ended_at }}</p>
                         </div>
                     </div>
 
                     <Attachments v-model="files" default-name="Franchise certificate" :errors="errors" />
                 </fieldset>
-                <footer class="flex flex-wrap justify-end gap-2 border-t border-[#E3F2FD] bg-slate-50/50 px-5 py-4 sm:px-6">
+                <footer class="flex flex-wrap justify-end gap-2 border-t border-brand-100 bg-slate-50/50 px-5 py-4 sm:px-6">
                     <button type="button" :disabled="saving" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50" @click="dialog.close()">Cancel</button>
-                    <button type="submit" :disabled="saving" class="rounded-xl bg-[#2196F3] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0D47A1] disabled:opacity-50">{{ saving ? 'Saving…' : 'Save previous ownership' }}</button>
+                    <button type="submit" :disabled="saving" class="rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-900 disabled:opacity-50">{{ saving ? 'Saving…' : 'Save previous ownership' }}</button>
                 </footer>
             </form>
         </dialog>

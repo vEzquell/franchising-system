@@ -80,10 +80,10 @@ function Get-ScannerDevices([hashtable]$TwainSources = @{}) {
     }
 }
 
-function Get-AvailableScannerDevices {
+function Get-AvailableScannerDevices([string]$ConsolePath) {
     Assert-ScannerIsIdle
     try {
-        $script:twainDevices = @(Get-TwainScanners)
+        $script:twainDevices = @(Get-TwainScanners -ConsolePath $ConsolePath)
     }
     catch {
         $script:twainDevices = @()
@@ -118,7 +118,7 @@ function Get-AvailableScannerDevices {
     }
 }
 
-function Get-ScannedPages($Body) {
+function Get-ScannedPages($Body, [string]$ConsolePath) {
     if ([string]::IsNullOrWhiteSpace([string]$Body.device_id)) {
         throw 'Choose a scanner.'
     }
@@ -141,17 +141,17 @@ function Get-ScannedPages($Body) {
     if (([string]$Body.device_id).StartsWith('twain:', [StringComparison]::Ordinal)) {
         $selected = $script:twainDevices | Where-Object { $_.id -ceq [string]$Body.device_id } | Select-Object -First 1
         if (!$selected) { throw 'TWAIN scanner unavailable. Refresh the scanner list.' }
-        return Scan-TwainPages $selected $source $requested $paperSize
+        return Invoke-TwainScan $selected $source $requested $paperSize -ConsolePath $ConsolePath
     }
     if (([string]$Body.device_id).StartsWith('winrt:', [StringComparison]::Ordinal)) {
         if (!$nativeAvailable) { throw 'Windows native scanning is unavailable. Refresh the scanner list.' }
         return Scan-NativePages ([string]$Body.device_id) $source $requested $paperSize
     }
 
-    return Scan-WiaPages ([string]$Body.device_id) $source $requested $paperSize
+    return Invoke-WiaScan ([string]$Body.device_id) $source $requested $paperSize
 }
 
-function Scan-WiaPages([string]$DeviceId, [string]$Source, [int]$Requested, [string]$PaperSize) {
+function Invoke-WiaScan([string]$DeviceId, [string]$Source, [int]$Requested, [string]$PaperSize) {
     $manager = $null
     $device = $null
     $item = $null
@@ -299,7 +299,7 @@ try {
             }
 
             if ($path -eq '/devices' -and $req.HttpMethod -eq 'GET') {
-                $found = @(Get-AvailableScannerDevices)
+                $found = @(Get-AvailableScannerDevices -ConsolePath $twainConsole)
                 Send-Json $context 200 @{ devices = $found; paper_sizes = $paperSizes }
                 continue
             }
@@ -322,7 +322,7 @@ try {
                     $reader.Dispose()
                 }
 
-                $result = Get-ScannedPages $body
+                $result = Get-ScannedPages $body -ConsolePath $twainConsole
                 Send-Json $context 200 $result
                 continue
             }

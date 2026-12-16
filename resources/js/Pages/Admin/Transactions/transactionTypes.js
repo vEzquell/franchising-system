@@ -43,10 +43,10 @@ const attachmentRequirements = {
     ],
     transfer: [
         'provisional_authority',
+        'affidavit_of_undertaking',
         'LTO_OR_CR_Authorization',
         'valid_government_id_previous_owner',
-        'deed_of_absolute_sale',
-        'affidavit_of_undertaking',
+        'deed_of_conveyance',
     ],
     substitution: [
         // 'application_form',
@@ -54,10 +54,12 @@ const attachmentRequirements = {
         // 'inspection_form',
         // 'certificate_of_roadworthiness',
         'provisional_authority',
+        'affidavit_of_undertaking',
         'LTO_OR_CR_Authorization',
         'deed_of_conveyance',
         'insurance_policy',
         '4_sides_photo_of_vehicle',
+        
     ],
 }
 

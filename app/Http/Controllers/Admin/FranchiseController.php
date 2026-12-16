@@ -40,7 +40,10 @@ class FranchiseController extends Controller
 
         return $request->wantsJson()
             ? response()->json($data)
-            : Inertia::render('Admin/Franchise/Index', $data);
+            : Inertia::render('Admin/Franchise/Index', [
+                ...$data,
+                'canEditFranchise' => $request->user()->can('edit franchise'),
+            ]);
     }
 
     public function details(Request $request, Franchise $franchise, RecordReference $references): JsonResponse

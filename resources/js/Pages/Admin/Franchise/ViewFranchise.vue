@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
         <!-- Sticky Glass Header -->
         <header class="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200/80 bg-white/90 px-4 py-4 backdrop-blur-md sm:px-7 sm:py-5">
             <div class="flex min-w-0 items-center gap-3.5">
-                <div class="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-50 to-blue-100/80 text-[#0D47A1] ring-1 ring-inset ring-blue-600/15 sm:flex">
+                <div class="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-50 to-brand-100/80 text-brand-900 ring-1 ring-inset ring-brand-600/15 sm:flex">
                     <FileText aria-hidden="true" class="h-5 w-5" />
                 </div>
                 <div class="min-w-0">
@@ -181,7 +181,7 @@ onBeforeUnmount(() => {
             <div class="flex shrink-0 items-center gap-2.5 sm:gap-3">
                 <div
                     v-if="details"
-                    class="flex items-center gap-2 rounded-full bg-blue-50/90 px-3 py-1.5 text-[#0D47A1] ring-1 ring-inset ring-blue-700/15"
+                    class="flex items-center gap-2 rounded-full bg-brand-50/90 px-3 py-1.5 text-brand-900 ring-1 ring-inset ring-brand-700/15"
                 >
                     <UserRound aria-hidden="true" class="h-3.5 w-3.5" />
                     <span class="text-sm font-bold tabular-nums">{{ details.owner_count }}</span>
@@ -191,7 +191,7 @@ onBeforeUnmount(() => {
                     type="button"
                     autofocus
                     aria-label="Close franchise details"
-                    class="rounded-xl p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-blue-600"
+                    class="rounded-xl p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-brand-600"
                     @click="close"
                 >
                     <X aria-hidden="true" class="h-5 w-5" />
@@ -255,7 +255,7 @@ onBeforeUnmount(() => {
                 <!-- Current Owner Card -->
                 <section aria-labelledby="franchise-current-owner-title" class="flex min-w-0 flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
                     <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
-                        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-[#0D47A1]">
+                        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-900">
                             <UserRound aria-hidden="true" class="h-4 w-4" />
                         </span>
                         <h3 id="franchise-current-owner-title" class="text-sm font-bold tracking-tight text-slate-900">
@@ -273,7 +273,7 @@ onBeforeUnmount(() => {
                                     v-if="details.can_edit_owner && ownership.owner"
                                     type="button"
                                     aria-label="Edit current owner"
-                                    class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-blue-100 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-[#0D47A1] hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-600"
+                                    class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-brand-100 bg-brand-50 px-2.5 py-1.5 text-xs font-semibold text-brand-900 hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-600"
                                     @click="openEditor('owner', ownership)"
                                 >
                                     <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
@@ -312,7 +312,7 @@ onBeforeUnmount(() => {
                 <!-- Current Vehicle Card -->
                 <section aria-labelledby="franchise-current-vehicle-title" class="flex min-w-0 flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6">
                     <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
-                        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-[#0D47A1]">
+                        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-900">
                             <Car aria-hidden="true" class="h-4 w-4" />
                         </span>
                         <h3 id="franchise-current-vehicle-title" class="text-sm font-bold tracking-tight text-slate-900">
@@ -336,7 +336,7 @@ onBeforeUnmount(() => {
                                     <button
                                         type="button"
                                         aria-label="Edit current vehicle"
-                                        class="inline-flex items-center gap-1.5 rounded-lg border border-blue-100 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-[#0D47A1] hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-600"
+                                        class="inline-flex items-center gap-1.5 rounded-lg border border-brand-100 bg-brand-50 px-2.5 py-1.5 text-xs font-semibold text-brand-900 hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-600"
                                         @click="openEditor('vehicle', vehicle)"
                                     >
                                         <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
@@ -376,7 +376,7 @@ onBeforeUnmount(() => {
             <template v-if="details.can_view_ownerships">
                 <section aria-labelledby="franchise-current-attachments-title" class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
                     <div class="flex items-center gap-2.5 border-b border-slate-100 px-5 py-3.5 sm:px-6">
-                        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-[#0D47A1]">
+                        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-900">
                             <Paperclip aria-hidden="true" class="h-4 w-4" />
                         </span>
                         <h3 id="franchise-current-attachments-title" class="text-sm font-bold tracking-tight text-slate-900">
@@ -401,7 +401,7 @@ onBeforeUnmount(() => {
                         type="button"
                         :aria-expanded="historyOpen"
                         aria-controls="franchise-past-owners"
-                        class="mx-3 inline-flex items-center gap-2 rounded-full border border-blue-200/80 bg-white px-4 py-2 text-xs font-semibold text-[#0D47A1] shadow-xs transition-all hover:border-blue-300 hover:bg-blue-50/70 focus-visible:outline-2 focus-visible:outline-blue-600"
+                        class="mx-3 inline-flex items-center gap-2 rounded-full border border-brand-200/80 bg-white px-4 py-2 text-xs font-semibold text-brand-900 shadow-xs transition-all hover:border-brand-300 hover:bg-brand-50/70 focus-visible:outline-2 focus-visible:outline-brand-600"
                         @click="toggleHistory"
                     >
                         <History aria-hidden="true" class="h-3.5 w-3.5" />
@@ -452,11 +452,11 @@ onBeforeUnmount(() => {
                                 <button
                                     type="button"
                                     :aria-expanded="expandedOwnership === ownership.id"
-                                    class="group flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-slate-50/90 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 sm:px-6"
+                                    class="group flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition-colors hover:bg-slate-50/90 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 sm:px-6"
                                     @click="expandedOwnership = expandedOwnership === ownership.id ? null : ownership.id"
                                 >
                                     <span class="flex min-w-0 items-start gap-3">
-                                        <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-slate-300 transition-colors group-hover:bg-[#0D47A1]"></span>
+                                        <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-slate-300 transition-colors group-hover:bg-brand-900"></span>
                                         <span class="min-w-0">
                                             <span class="block break-words text-sm font-semibold text-slate-900">
                                                 {{ formatOwnerName(ownership.owner) || 'Unknown owner' }}
@@ -473,7 +473,7 @@ onBeforeUnmount(() => {
                                         </span>
                                     </span>
 
-                                    <span class="flex shrink-0 items-center gap-1.5 rounded-lg bg-blue-50/70 px-2.5 py-1 text-xs font-semibold text-[#0D47A1] transition-colors group-hover:bg-blue-100/80">
+                                    <span class="flex shrink-0 items-center gap-1.5 rounded-lg bg-brand-50/70 px-2.5 py-1 text-xs font-semibold text-brand-900 transition-colors group-hover:bg-brand-100/80">
                                         Attachments
                                         <ChevronDown
                                             aria-hidden="true"
@@ -498,7 +498,7 @@ onBeforeUnmount(() => {
                             <button
                                 type="button"
                                 :disabled="!history.prev_page_url"
-                                class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-[#0D47A1] shadow-2xs transition-colors hover:bg-blue-50 disabled:pointer-events-none disabled:opacity-40"
+                                class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-brand-900 shadow-2xs transition-colors hover:bg-brand-50 disabled:pointer-events-none disabled:opacity-40"
                                 @click="loadHistory(history.current_page - 1)"
                             >
                                 <ChevronLeft aria-hidden="true" class="h-3.5 w-3.5" />
@@ -508,7 +508,7 @@ onBeforeUnmount(() => {
                             <button
                                 type="button"
                                 :disabled="!history.next_page_url"
-                                class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-[#0D47A1] shadow-2xs transition-colors hover:bg-blue-50 disabled:pointer-events-none disabled:opacity-40"
+                                class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-brand-900 shadow-2xs transition-colors hover:bg-brand-50 disabled:pointer-events-none disabled:opacity-40"
                                 @click="loadHistory(history.current_page + 1)"
                             >
                                 Next

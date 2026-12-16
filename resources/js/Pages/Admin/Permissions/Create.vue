@@ -45,29 +45,29 @@ async function submit() {
 <template>
     <Teleport to="body">
         <dialog ref="dialog" aria-labelledby="create-permission-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto p-0" @cancel.prevent="close" @close="open = false" @click="closeOnBackdrop">
-            <div class="flex items-start justify-between gap-4 border-b border-[#E3F2FD] p-5">
+            <div class="flex items-start justify-between gap-4 border-b border-brand-100 p-5">
                 <div>
                     <div class="flex items-center gap-2">
-                        <ShieldCheck class="h-6 w-6 text-[#0D47A1]" />
-                        <h2 id="create-permission-title" class="text-xl font-bold text-[#0D47A1]">Add Permission</h2>
+                        <ShieldCheck class="h-6 w-6 text-brand-900" />
+                        <h2 id="create-permission-title" class="text-xl font-bold text-brand-900">Add Permission</h2>
                     </div>
                     <p class="mt-1 text-sm text-gray-500">Create a permission for system access controls.</p>
                 </div>
-                <button type="button" aria-label="Close Add Permission" :disabled="form.processing" class="rounded-lg p-2 text-gray-500 hover:bg-blue-50 disabled:opacity-50" @click="close"><X class="h-5 w-5" /></button>
+                <button type="button" aria-label="Close Add Permission" :disabled="form.processing" class="rounded-lg p-2 text-gray-500 hover:bg-brand-50 disabled:opacity-50" @click="close"><X class="h-5 w-5" /></button>
             </div>
 
             <form class="space-y-6 p-5" @submit.prevent="submit">
                 <p v-if="form.error" role="alert" class="text-sm text-red-600">{{ form.error }}</p>
                 <div>
                     <label for="create-permission-name" class="mb-2 block text-sm font-medium text-gray-700">Permission name <span aria-hidden="true" class="text-red-600">*</span></label>
-                    <input id="create-permission-name" ref="nameInput" v-model="form.name" type="text" required maxlength="255" :disabled="form.processing" :aria-invalid="!!form.errors.name" aria-describedby="create-permission-help create-permission-error" placeholder="e.g. franchises.view" class="w-full rounded-lg border border-[#90CAF9] px-3 py-2.5 text-sm text-gray-700 outline-none focus:border-[#2196F3] focus:ring-2 focus:ring-[#90CAF9]/30 disabled:opacity-50" />
+                    <input id="create-permission-name" ref="nameInput" v-model="form.name" type="text" required maxlength="255" :disabled="form.processing" :aria-invalid="!!form.errors.name" aria-describedby="create-permission-help create-permission-error" placeholder="e.g. franchises.view" class="w-full rounded-lg border border-brand-300 px-3 py-2.5 text-sm text-gray-700 outline-none focus:border-brand-700 focus:ring-2 focus:ring-brand-300/30 disabled:opacity-50" />
                     <p id="create-permission-help" class="mt-2 text-xs text-gray-500">Use a unique name. This permission uses the web guard.</p>
                     <p id="create-permission-error" role="alert" class="mt-2 text-sm text-red-600">{{ form.errors.name }}</p>
                 </div>
 
-                <div class="flex justify-end gap-3 border-t border-[#E3F2FD] pt-5">
+                <div class="flex justify-end gap-3 border-t border-brand-100 pt-5">
                     <button type="button" :disabled="form.processing" class="rounded-lg border border-gray-200 px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50" @click="close">Cancel</button>
-                    <button type="submit" :disabled="form.processing" class="rounded-lg bg-[#2196F3] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0D47A1] disabled:opacity-50">{{ form.processing ? 'Saving...' : 'Save Permission' }}</button>
+                    <button type="submit" :disabled="form.processing" class="rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-900 disabled:opacity-50">{{ form.processing ? 'Saving...' : 'Save Permission' }}</button>
                 </div>
             </form>
         </dialog>

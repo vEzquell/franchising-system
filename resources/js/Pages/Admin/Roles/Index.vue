@@ -118,7 +118,7 @@
                     </AdminPageHeading>
                     <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
                         <div class="relative">
-                            <Search class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2196F3]" />
+                            <Search class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-700" />
                             <input v-model="search" aria-label="Search roles" type="search" maxlength="255" placeholder="Search roles..." class="admin-search sm:w-64" />
                         </div>
                         <button  type="button" class="admin-primary-button" @click="createOpen = true">
@@ -139,22 +139,22 @@
                             </tr>
                         </thead>
                         <tbody class="admin-table-body">
-                            <tr v-for="(role, index) in roles.data" :key="role.id" class="hover:bg-blue-50/50">
+                            <tr v-for="(role, index) in roles.data" :key="role.id" class="hover:bg-brand-50/50">
                                 <td class="px-5 py-4 text-gray-500">{{ roles.from + index }}</td>
                                 <td class="px-5 py-4 font-medium text-gray-800">{{ role.name }}</td>
-                                <td class="px-5 py-4"><span class="rounded-full bg-[#E3F2FD] px-3 py-1 text-xs font-semibold text-[#0D47A1]">{{ role.guard_name }}</span></td>
+                                <td class="px-5 py-4"><span class="rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-900">{{ role.guard_name }}</span></td>
                                 <td class="px-5 py-4 text-gray-500">{{ role.permissions_count }} permissions · {{ role.users_count }} direct users</td>
                                 <td class="px-5 py-4 text-gray-500">{{ formatDate(role.created_at) }}</td>
                                 <td  class="px-5 py-4">
                                     <div class="flex justify-center gap-2">
-                                        <button type="button" :aria-label="`Edit ${role.name}`" class="inline-flex items-center gap-1.5 rounded-lg bg-[#E3F2FD] px-3 py-2 text-xs font-semibold text-[#0D47A1] hover:bg-[#90CAF9]" @click="openDialog('edit', role)"><Pencil class="h-3.5 w-3.5" /> Edit</button>
+                                        <button type="button" :aria-label="`Edit ${role.name}`" class="inline-flex items-center gap-1.5 rounded-lg bg-brand-100 px-3 py-2 text-xs font-semibold text-brand-900 hover:bg-brand-300" @click="openDialog('edit', role)"><Pencil class="h-3.5 w-3.5" /> Edit</button>
                                         <button type="button" :aria-label="`Delete ${role.name}`" class="inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100" @click="openDialog('delete', role)"><Trash2 class="h-3.5 w-3.5" /> Delete</button>
                                     </div>
                                 </td>
                             </tr>
                             <tr v-if="roles.data.length === 0">
                                 <td colspan="6" class="px-5 py-16 text-center">
-                                    <Shield class="mx-auto mb-3 h-10 w-10 text-[#2196F3]" />
+                                    <Shield class="mx-auto mb-3 h-10 w-10 text-brand-700" />
                                     <p class="font-medium text-gray-700">No roles found</p>
                                     <p class="mt-1 text-gray-500">{{ filters.search ? 'Try another search.' : 'Roles will appear here once created.' }}</p>
                                 </td>
@@ -178,13 +178,13 @@
             <form @submit.prevent="submit">
                 <p v-if="form.error" role="alert" class="mb-3 text-sm text-red-600">{{ form.error }}</p>
                 <div class="mb-4 flex items-center justify-between gap-4">
-                    <h2 id="role-dialog-title" class="text-lg font-bold text-[#0D47A1]">{{ mode === 'delete' ? 'Delete Role' : 'Edit Role' }}</h2>
-                    <button type="button" aria-label="Close dialog" :disabled="form.processing" class="rounded-lg p-2 hover:bg-blue-50 disabled:opacity-50" @click="closeDialog"><X class="h-5 w-5" /></button>
+                    <h2 id="role-dialog-title" class="text-lg font-bold text-brand-900">{{ mode === 'delete' ? 'Delete Role' : 'Edit Role' }}</h2>
+                    <button type="button" aria-label="Close dialog" :disabled="form.processing" class="rounded-lg p-2 hover:bg-brand-50 disabled:opacity-50" @click="closeDialog"><X class="h-5 w-5" /></button>
                 </div>
                 <p v-if="mode === 'delete'" class="text-sm text-gray-600">Delete “{{ selected?.name }}”? This cannot be undone. Roles assigned to users cannot be deleted.</p>
                 <div v-else>
                     <label for="role-name" class="mb-2 block text-sm font-medium text-gray-700">Role name</label>
-                    <input id="role-name" ref="nameInput" v-model="form.name" required maxlength="255" :disabled="form.processing" :aria-invalid="!!form.errors.name" aria-describedby="role-name-help role-name-error" class="w-full rounded-lg border border-[#90CAF9] px-3 py-2.5 text-sm focus:outline-2 focus:outline-[#2196F3]" placeholder="e.g. cashier" />
+                    <input id="role-name" ref="nameInput" v-model="form.name" required maxlength="255" :disabled="form.processing" :aria-invalid="!!form.errors.name" aria-describedby="role-name-help role-name-error" class="w-full rounded-lg border border-brand-300 px-3 py-2.5 text-sm focus:outline-2 focus:outline-brand-700" placeholder="e.g. cashier" />
                     <p id="role-name-help" class="mt-2 text-xs text-gray-500">Use a unique name. This role uses the web guard.</p>
                     <p id="role-name-error" class="mt-2 text-sm text-red-600">{{ form.errors.name }}</p>
                 </div>
@@ -192,7 +192,7 @@
                 <p v-if="form.errors.role" role="alert" class="mt-3 text-sm text-red-600">{{ form.errors.role }}</p>
                 <div class="mt-6 flex justify-end gap-3">
                     <button type="button" :disabled="form.processing" class="rounded-lg border border-gray-200 px-4 py-2 text-sm text-gray-600 disabled:opacity-50" @click="closeDialog">Cancel</button>
-                    <button type="submit" :disabled="form.processing" class="rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" :class="mode === 'delete' ? 'bg-red-600 hover:bg-red-700' : 'bg-[#2196F3] hover:bg-[#0D47A1]'">{{ form.processing ? 'Saving...' : mode === 'delete' ? 'Delete Role' : 'Save Role' }}</button>
+                    <button type="submit" :disabled="form.processing" class="rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" :class="mode === 'delete' ? 'bg-red-600 hover:bg-red-700' : 'bg-brand-700 hover:bg-brand-900'">{{ form.processing ? 'Saving...' : mode === 'delete' ? 'Delete Role' : 'Save Role' }}</button>
                 </div>
             </form>
         </dialog>

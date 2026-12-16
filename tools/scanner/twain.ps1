@@ -94,9 +94,9 @@ namespace FranchiseScanner
     return [FranchiseScanner.TwainProcessJob]::Create()
 }
 
-function Invoke-TwainConsole([string[]]$Arguments, [int]$TimeoutMs) {
+function Invoke-TwainConsole([string]$ConsolePath, [string[]]$Arguments, [int]$TimeoutMs) {
     $start = New-Object Diagnostics.ProcessStartInfo
-    $start.FileName = $twainConsole
+    $start.FileName = $ConsolePath
     $start.Arguments = ($Arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
@@ -144,9 +144,9 @@ function Invoke-TwainConsole([string[]]$Arguments, [int]$TimeoutMs) {
     }
 }
 
-function Get-TwainScanners {
-    if (!$twainConsole) { return }
-    $devices = Invoke-TwainConsole @('--listdevices', '--driver', 'twain') 5000
+function Get-TwainScanners([string]$ConsolePath) {
+    if (!$ConsolePath) { return }
+    $devices = Invoke-TwainConsole -ConsolePath $ConsolePath -Arguments @('--listdevices', '--driver', 'twain') -TimeoutMs 5000
     foreach ($line in ($devices -split '\r?\n')) {
         $name = $line.Trim()
         if (!$name -or $name -match '["\x00-\x1F]') { continue }
@@ -154,7 +154,7 @@ function Get-TwainScanners {
     }
 }
 
-function Scan-TwainPages($Device, [string]$Source, [int]$Requested, [string]$PaperSize = 'auto') {
+function Invoke-TwainScan($Device, [string]$Source, [int]$Requested, [string]$PaperSize = 'auto', [string]$ConsolePath) {
     $twainSource = if ($Source -eq 'feeder') { 'feeder' } else { 'glass' }
     $twainPageSize = switch ($PaperSize) {
         'auto' { 'letter' }
@@ -167,10 +167,10 @@ function Scan-TwainPages($Device, [string]$Source, [int]$Requested, [string]$Pap
     try {
         $output = Join-Path $directory 'page-$(nnnn).jpg'
         try {
-            $null = Invoke-TwainConsole @(
+            $null = Invoke-TwainConsole -ConsolePath $ConsolePath -Arguments @(
                 '-o', $output, '--noprofile', '--driver', 'twain', '--device', $Device.name,
                 '--source', $twainSource, '--dpi', '150', '--pagesize', $twainPageSize
-            ) 540000
+            ) -TimeoutMs 540000
         }
         catch {
             if ($_.Exception.Message -match 'E1460-B305|scanner (?:is )?(?:busy|in use)|\bMaxConnections\b') {
@@ -184,6 +184,9 @@ function Scan-TwainPages($Device, [string]$Source, [int]$Requested, [string]$Pap
         $paths = @(Get-ChildItem -LiteralPath $directory -Filter '*.jpg' -File | Sort-Object Name | ForEach-Object FullName)
         if ($Source -eq 'feeder' -and !$paths.Count) {
             throw $emptyFeederError
+        }
+        if ($paths.Count -gt $Requested) {
+            throw "The TWAIN scan returned $($paths.Count) page images for $Requested requested. Wait for the scanner to finish, reload only the original sheets, and try again."
         }
         return Read-ScannerFiles $paths $Requested
     } finally {

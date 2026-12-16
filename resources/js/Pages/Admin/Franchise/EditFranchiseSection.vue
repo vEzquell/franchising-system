@@ -116,12 +116,12 @@ defineExpose({ show })
     >
         <header class="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-slate-100 bg-white px-5 py-4 sm:px-6">
             <div class="flex items-center gap-3">
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#0D47A1]">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-900">
                     <component :is="editor.icon" aria-hidden="true" class="h-4 w-4" />
                 </span>
                 <h2 :id="`${editorId}-title`" class="text-lg font-bold tracking-tight">{{ editor.title }}</h2>
             </div>
-            <button type="button" :disabled="saving" aria-label="Close edit dialog" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-50" @click="close">
+            <button type="button" :disabled="saving" aria-label="Close edit dialog" class="rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand-600 disabled:opacity-50" @click="close">
                 <X aria-hidden="true" class="h-5 w-5" />
             </button>
         </header>
@@ -137,7 +137,7 @@ defineExpose({ show })
                         :required="field.required"
                         :aria-invalid="!!errors[field.name]"
                         :aria-describedby="errors[field.name] ? `${editorId}-${field.name}-error` : undefined"
-                        class="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm capitalize focus:border-blue-500 focus:outline-2 focus:outline-blue-200 disabled:opacity-60"
+                        class="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm capitalize focus:border-brand-600 focus:outline-2 focus:outline-brand-200 disabled:opacity-60"
                     >
                         <option v-for="option in field.options" :key="option" :value="option">{{ option }}</option>
                     </select>
@@ -152,7 +152,7 @@ defineExpose({ show })
                         :autofocus="index === 0"
                         :aria-invalid="!!errors[field.name]"
                         :aria-describedby="errors[field.name] ? `${editorId}-${field.name}-error` : undefined"
-                        class="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-2 focus:outline-blue-200 disabled:opacity-60"
+                        class="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm focus:border-brand-600 focus:outline-2 focus:outline-brand-200 disabled:opacity-60"
                     />
                     <p v-if="errors[field.name]" :id="`${editorId}-${field.name}-error`" role="alert" class="mt-1.5 text-sm text-red-700">{{ errors[field.name][0] }}</p>
                 </div>
@@ -160,7 +160,7 @@ defineExpose({ show })
             <p v-if="errorMessage" role="alert" class="mx-5 mb-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 sm:mx-6">{{ errorMessage }}</p>
             <footer class="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-slate-100 bg-white px-5 py-4 sm:px-6">
                 <button type="button" :disabled="saving" class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50" @click="close">Cancel</button>
-                <button type="submit" :disabled="saving" class="rounded-lg bg-[#0D47A1] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">{{ saving ? 'Saving…' : 'Save changes' }}</button>
+                <button type="submit" :disabled="saving" class="rounded-lg bg-brand-900 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-50">{{ saving ? 'Saving…' : 'Save changes' }}</button>
             </footer>
         </form>
     </dialog>

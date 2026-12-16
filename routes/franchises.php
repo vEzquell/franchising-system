@@ -14,7 +14,7 @@ Route::get('/franchise', [FranchiseController::class, 'index'])
 Route::get('/franchise/{franchise}/details', [FranchiseController::class, 'details'])
     ->middleware('can:view franchise')->name('franchise.details');
 Route::patch('/franchise/{franchise}/details', [FranchiseController::class, 'update'])
-    ->middleware('can:view franchise')->name('franchise.details.update');
+    ->middleware(['can:view franchise', 'can:edit franchise'])->name('franchise.details.update');
 Route::get('/franchise/{franchise}/details/ownerships', [FranchiseController::class, 'previousOwnerships'])
     ->middleware(['can:view franchise', 'can:view ownerships'])->name('franchise.details.ownerships');
 Route::patch('/franchise/{franchise}/details/owners/{ownership}', [OwnerController::class, 'updateCurrent'])
@@ -36,10 +36,10 @@ Route::patch('/franchise/{franchise}/liner', [FranchiseController::class, 'updat
 Route::post('/franchise', [FranchiseController::class, 'store'])
     ->middleware('can:view franchise')->name('franchise.store');
 Route::post('/franchise/{franchise}', [FranchiseController::class, 'update'])
-    ->middleware('can:view franchise')->name('franchise.update');
+    ->middleware(['can:view franchise', 'can:edit franchise'])->name('franchise.update');
 
 // List stickers and request replacements for a franchise.
-Route::middleware('can:view franchise')->prefix('stickers')->name('stickers.')->group(function () {
+Route::middleware('can:view stickers')->prefix('stickers')->name('stickers.')->group(function () {
     Route::get('/', [FranchiseStickerController::class, 'index'])->name('index');
     Route::post('/{franchise}/replace', [FranchiseStickerController::class, 'replace'])
         ->middleware('can:process transactions')->name('replace');

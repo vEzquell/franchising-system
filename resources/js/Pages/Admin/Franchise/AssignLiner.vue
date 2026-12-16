@@ -93,9 +93,9 @@ onBeforeUnmount(() => optionsRequest?.abort())
             @cancel.prevent="close" @close="open = false">
             <form class="space-y-4" @submit.prevent="save">
                 <div class="flex items-center justify-between gap-4">
-                    <h2 id="assign-liner-title" class="text-lg font-bold text-[#0D47A1]">Link Liner</h2>
+                    <h2 id="assign-liner-title" class="text-lg font-bold text-brand-900">Link Liner</h2>
                     <button type="button" aria-label="Close liner assignment" :disabled="saving"
-                        class="rounded-lg p-2 hover:bg-blue-50 disabled:opacity-50" @click="close">
+                        class="rounded-lg p-2 hover:bg-brand-50 disabled:opacity-50" @click="close">
                         <X aria-hidden="true" class="h-5 w-5" />
                     </button>
                 </div>
@@ -109,7 +109,7 @@ onBeforeUnmount(() => optionsRequest?.abort())
                     <label for="franchise-liner" class="mb-2 block text-sm font-medium text-gray-700">Liner</label>
                     <select id="franchise-liner" v-model="selectedLinerId" :disabled="saving"
                         :aria-invalid="!!linerError" :aria-describedby="linerError ? 'franchise-liner-error' : undefined"
-                        class="w-full rounded-lg border border-[#90CAF9] px-3 py-2.5 text-sm focus:outline-[#2196F3]">
+                        class="w-full rounded-lg border border-brand-300 px-3 py-2.5 text-sm focus:outline-brand-700">
                         <option :value="null">No liner linked</option>
                         <option v-for="liner in liners" :key="liner.id" :value="liner.id">{{ liner.name }} — {{ liner.route }}</option>
                     </select>
@@ -117,9 +117,9 @@ onBeforeUnmount(() => optionsRequest?.abort())
                 </div>
                 <p v-else class="text-sm text-gray-500">No liners are available.</p>
                 <p v-if="saveError" role="alert" class="text-sm text-red-600">{{ saveError }}</p>
-                <div class="flex justify-end gap-3 border-t border-blue-50 pt-4">
+                <div class="flex justify-end gap-3 border-t border-brand-50 pt-4">
                     <button type="button" :disabled="saving" class="rounded-lg border border-gray-200 px-4 py-2 text-sm disabled:opacity-50" @click="close">Cancel</button>
-                    <button type="submit" :disabled="!canSave" class="rounded-lg bg-[#2196F3] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0D47A1] disabled:opacity-50">
+                    <button type="submit" :disabled="!canSave" class="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-900 disabled:opacity-50">
                         {{ saving ? 'Saving...' : 'Save changes' }}
                     </button>
                 </div>

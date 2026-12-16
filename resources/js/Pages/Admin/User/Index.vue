@@ -107,11 +107,11 @@ const roleClass = (user) => {
 
     switch (role) {
         case 'superadmin':
-            return 'bg-[#0D47A1] text-white'
+            return 'bg-brand-900 text-white'
         case 'admin':
-            return 'bg-[#2196F3] text-white'
+            return 'bg-brand-700 text-white'
         case 'evaluator':
-            return 'bg-[#E3F2FD] text-[#0D47A1]'
+            return 'bg-brand-100 text-brand-900'
         default:
             return 'bg-gray-100 text-gray-600'
     }
@@ -144,7 +144,7 @@ const roleClass = (user) => {
                         <!-- Search -->
                         <div class="relative">
                             <Search
-                                class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2196F3]"
+                                class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-700"
                             />
 
                             <input
@@ -213,7 +213,7 @@ const roleClass = (user) => {
                             <tr
                                 v-for="(user, index) in filteredUsers"
                                 :key="user.id"
-                                class="transition hover:bg-[#E3F2FD]/40"
+                                class="transition hover:bg-brand-100/40"
                             >
                                 <!-- Number -->
                                 <td class="px-5 py-4 text-gray-500">
@@ -223,8 +223,8 @@ const roleClass = (user) => {
                                 <!-- Name -->
                                 <td class="px-5 py-4">
                                     <div class="flex items-center gap-3">
-                                        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E3F2FD]">
-                                            <UserRound class="h-5 w-5 text-[#2196F3]" />
+                                        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-100">
+                                            <UserRound class="h-5 w-5 text-brand-700" />
                                         </div>
 
                                         <span class="font-medium text-gray-800">
@@ -284,7 +284,7 @@ const roleClass = (user) => {
                                             type="button"
                                             :aria-label="`Edit ${user.name}`"
                                             @click="editUser(user)"
-                                            class="inline-flex items-center gap-1.5 rounded-lg bg-[#E3F2FD] px-3 py-2 text-xs font-semibold text-[#0D47A1] transition hover:bg-[#90CAF9]"
+                                            class="inline-flex items-center gap-1.5 rounded-lg bg-brand-100 px-3 py-2 text-xs font-semibold text-brand-900 transition hover:bg-brand-300"
                                         >
                                             <Pencil class="h-3.5 w-3.5" />
                                             Edit
@@ -297,8 +297,8 @@ const roleClass = (user) => {
                             <tr v-if="filteredUsers.length === 0">
                                 <td colspan="7" class="px-5 py-16 text-center">
                                     <div class="flex flex-col items-center gap-3">
-                                        <div class="rounded-full bg-[#E3F2FD] p-4">
-                                            <Users class="h-8 w-8 text-[#2196F3]" />
+                                        <div class="rounded-full bg-brand-100 p-4">
+                                            <Users class="h-8 w-8 text-brand-700" />
                                         </div>
 
                                         <p class="font-medium text-gray-700">
@@ -321,15 +321,15 @@ const roleClass = (user) => {
                     <!-- Results Info -->
                     <p class="text-sm text-gray-500">
                         Showing
-                        <span class="font-semibold text-[#0D47A1]">
+                        <span class="font-semibold text-brand-900">
                             {{ users.from ?? 0 }}
                         </span>
                         to
-                        <span class="font-semibold text-[#0D47A1]">
+                        <span class="font-semibold text-brand-900">
                             {{ users.to ?? 0 }}
                         </span>
                         of
-                        <span class="font-semibold text-[#0D47A1]">
+                        <span class="font-semibold text-brand-900">
                             {{ users.total }}
                         </span>
                         users

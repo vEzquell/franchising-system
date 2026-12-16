@@ -39,7 +39,7 @@
     function show(id) { selectedId.value = id; showOpen.value = true }
     const initialFranchise = ref(null)
     const statuses = ['pending', 'under_review', 'first_approved', 'ready_to_endorse', 'endorsed', 'approved', 'rejected', 'cancelled']
-    const filterSelectClass = 'block h-10 w-full min-w-0 appearance-none truncate rounded-lg border border-slate-200 bg-white px-3 pr-8 text-sm font-normal text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-3 focus:ring-blue-100 disabled:bg-slate-100 disabled:text-slate-500'
+    const filterSelectClass = 'block h-10 w-full min-w-0 appearance-none truncate rounded-lg border border-slate-200 bg-white px-3 pr-8 text-sm font-normal text-slate-800 focus:border-brand-600 focus:outline-none focus:ring-3 focus:ring-brand-100 disabled:bg-slate-100 disabled:text-slate-500'
     const filterIconClass = 'pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-slate-500'
     const statusStyles = {
         pending: 'bg-amber-50 text-amber-800 ring-amber-200',
@@ -182,11 +182,11 @@
                     <div class="admin-panel-header space-y-4 px-4 py-4 sm:px-5 sm:py-5">
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <h2 class="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                                <SlidersHorizontal aria-hidden="true" class="size-4 text-blue-700" />
+                                <SlidersHorizontal aria-hidden="true" class="size-4 text-brand-700" />
                                 Filters
                             </h2>
                             <div class="flex flex-wrap items-center gap-2">
-                                <button v-if="hasFilters" type="button" class="rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600" @click="clearFilters">
+                                <button v-if="hasFilters" type="button" class="rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand-600" @click="clearFilters">
                                     Clear filters
                                 </button>
                                 <button type="button" class="admin-page-button gap-2 rounded-lg text-sm font-semibold"
@@ -256,7 +256,7 @@
                             </thead>
                             <tbody class="grid gap-3 bg-slate-50/75 p-3 @3xl:table-row-group @3xl:divide-y @3xl:divide-slate-100 @3xl:bg-white @3xl:p-0" role="rowgroup">
                                 <tr v-for="transaction in transactions.data" :key="transaction.id" role="row"
-                                    class="grid min-w-0 grid-cols-2 items-start gap-x-3 gap-y-3 rounded-xl border border-slate-200 px-3 py-3 odd:bg-white even:bg-white @3xl:table-row @3xl:border-0 @3xl:even:bg-slate-50/70 @3xl:hover:bg-blue-50/55">
+                                    class="grid min-w-0 grid-cols-2 items-start gap-x-3 gap-y-3 rounded-xl border border-slate-200 px-3 py-3 odd:bg-white even:bg-white @3xl:table-row @3xl:border-0 @3xl:even:bg-slate-50/70 @3xl:hover:bg-brand-50/55">
                                     <th scope="row" class="min-w-0 self-center font-semibold wrap-anywhere text-slate-900 @3xl:px-5 @3xl:py-3.5" role="rowheader">
                                         <span class="mb-0.5 block text-xs font-medium text-slate-500 @3xl:hidden">Franchise number</span>
                                         {{ transaction.franchise?.franchise_number || 'Not assigned' }}

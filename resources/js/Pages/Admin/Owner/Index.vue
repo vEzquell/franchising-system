@@ -78,7 +78,7 @@ onBeforeUnmount(() => { clearTimeout(searchTimer); listRequest?.abort() })
                         Manage owner names, contact numbers, and addresses.
                     </AdminPageHeading>
                     <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-                        <div class="relative"><Search aria-hidden="true" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#2196F3]" /><input v-model="search" type="search" aria-label="Search owners" maxlength="255" placeholder="Name, address or contact..." class="admin-search sm:w-72" /></div>
+                        <div class="relative"><Search aria-hidden="true" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-700" /><input v-model="search" type="search" aria-label="Search owners" maxlength="255" placeholder="Name, address or contact..." class="admin-search sm:w-72" /></div>
                         <button type="button" class="admin-primary-button" @click="openForm()"><Plus class="h-4 w-4" /> Add Owner</button>
                     </div>
                 </div>
@@ -86,11 +86,11 @@ onBeforeUnmount(() => { clearTimeout(searchTimer); listRequest?.abort() })
                     <table class="w-full min-w-[850px] text-left text-sm">
                         <thead class="admin-table-head"><tr><th scope="col" class="px-5 py-4">#</th><th scope="col" class="px-5 py-4">Owner</th><th scope="col" class="px-5 py-4">Contact number</th><th scope="col" class="px-5 py-4">Address</th><th scope="col" class="px-5 py-4 text-center">Actions</th></tr></thead>
                         <tbody class="admin-table-body">
-                            <tr v-for="(owner, index) in owners.data" :key="owner.id" class="hover:bg-blue-50/50">
+                            <tr v-for="(owner, index) in owners.data" :key="owner.id" class="hover:bg-brand-50/50">
                                 <td class="px-5 py-4 text-gray-500">{{ owners.from + index }}</td><td class="px-5 py-4 font-semibold text-gray-800">{{ fullName(owner) }}</td><td class="px-5 py-4 text-gray-600">{{ owner.contact_number || 'Not set' }}</td><td class="max-w-xs px-5 py-4 text-gray-600 break-words">{{ owner.address || 'Not set' }}</td>
-                                <td class="px-5 py-4"><div class="flex justify-center gap-2"><button type="button" title="View owner" :aria-label="`View ${fullName(owner)}`" class="rounded-lg bg-slate-100 p-2 text-slate-700 hover:bg-slate-200" @click="openView(owner)"><Eye aria-hidden="true" class="h-4 w-4" /></button><button type="button" title="Edit owner" :aria-label="`Edit ${fullName(owner)}`" class="rounded-lg bg-[#E3F2FD] p-2 text-[#0D47A1] hover:bg-[#90CAF9]" @click="openForm(owner)"><Pencil aria-hidden="true" class="h-4 w-4" /></button><button type="button" title="Assign franchise" :aria-label="`Assign franchise to ${fullName(owner)}`" class="rounded-lg bg-violet-50 p-2 text-violet-700 hover:bg-violet-100" @click="openAssign(owner)"><Link2 aria-hidden="true" class="h-4 w-4" /></button></div></td>
+                                <td class="px-5 py-4"><div class="flex justify-center gap-2"><button type="button" title="View owner" :aria-label="`View ${fullName(owner)}`" class="rounded-lg bg-slate-100 p-2 text-slate-700 hover:bg-slate-200" @click="openView(owner)"><Eye aria-hidden="true" class="h-4 w-4" /></button><button type="button" title="Edit owner" :aria-label="`Edit ${fullName(owner)}`" class="rounded-lg bg-brand-100 p-2 text-brand-900 hover:bg-brand-300" @click="openForm(owner)"><Pencil aria-hidden="true" class="h-4 w-4" /></button><button type="button" title="Assign franchise" :aria-label="`Assign franchise to ${fullName(owner)}`" class="rounded-lg bg-violet-50 p-2 text-violet-700 hover:bg-violet-100" @click="openAssign(owner)"><Link2 aria-hidden="true" class="h-4 w-4" /></button></div></td>
                             </tr>
-                            <tr v-if="!owners.data.length"><td colspan="5" class="px-5 py-16 text-center"><Users class="mx-auto mb-3 h-10 w-10 text-[#2196F3]" /><p class="font-medium text-gray-700">No owners found</p><p class="mt-1 text-gray-500">{{ search ? 'Try another search.' : 'Add an owner to get started.' }}</p></td></tr>
+                            <tr v-if="!owners.data.length"><td colspan="5" class="px-5 py-16 text-center"><Users class="mx-auto mb-3 h-10 w-10 text-brand-700" /><p class="font-medium text-gray-700">No owners found</p><p class="mt-1 text-gray-500">{{ search ? 'Try another search.' : 'Add an owner to get started.' }}</p></td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -104,10 +104,10 @@ onBeforeUnmount(() => { clearTimeout(searchTimer); listRequest?.abort() })
         <dialog ref="viewDialog" aria-labelledby="owner-view-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto p-0">
             <header class="admin-panel-header flex items-center justify-between gap-3">
                 <div class="flex min-w-0 items-center gap-3">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E3F2FD] text-[#0D47A1]"><Users aria-hidden="true" class="h-4 w-4" /></span>
-                    <h2 id="owner-view-title" class="text-lg font-bold tracking-tight text-[#0D47A1]">Owner details</h2>
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-900"><Users aria-hidden="true" class="h-4 w-4" /></span>
+                    <h2 id="owner-view-title" class="text-lg font-bold tracking-tight text-brand-900">Owner details</h2>
                 </div>
-                <button type="button" aria-label="Close owner details" class="rounded-xl p-2 text-slate-500 hover:bg-blue-50" @click="viewDialog.close()"><X aria-hidden="true" class="h-5 w-5" /></button>
+                <button type="button" aria-label="Close owner details" class="rounded-xl p-2 text-slate-500 hover:bg-brand-50" @click="viewDialog.close()"><X aria-hidden="true" class="h-5 w-5" /></button>
             </header>
             <div v-if="viewed" class="p-5 sm:p-6">
                 <dl class="space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm text-slate-800">

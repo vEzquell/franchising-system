@@ -97,35 +97,35 @@ onBeforeUnmount(close)
             v-show="!inline || active"
             ref="dialog"
             :aria-labelledby="titleId"
-            :class="inline ? ['rounded-xl border border-blue-100 bg-slate-50 p-3 sm:p-4', fillHeight && 'md:flex md:min-h-0 md:flex-1 md:flex-col'] : 'fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-y-auto rounded-xl bg-white p-4 shadow-xl backdrop:bg-black/50 sm:p-5'"
+            :class="inline ? ['rounded-xl border border-brand-100 bg-slate-50 p-3 sm:p-4', fillHeight && 'md:flex md:min-h-0 md:flex-1 md:flex-col'] : 'fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-y-auto rounded-xl bg-white p-4 shadow-xl backdrop:bg-black/50 sm:p-5'"
             @cancel.prevent="close"
         >
             <div class="mb-3 flex shrink-0 items-center justify-between gap-3">
-                <h2 :id="titleId" class="min-w-0 break-words font-bold text-[#0D47A1]">{{ title }}</h2>
-                <button type="button" aria-label="Close attachment preview" class="shrink-0 rounded-lg p-2 hover:bg-blue-50" @click="close"><X class="h-5 w-5" /></button>
+                <h2 :id="titleId" class="min-w-0 break-words font-bold text-brand-900">{{ title }}</h2>
+                <button type="button" aria-label="Close attachment preview" class="shrink-0 rounded-lg p-2 hover:bg-brand-50" @click="close"><X class="h-5 w-5" /></button>
             </div>
             <template v-if="url">
                 <div class="mb-3 flex shrink-0 flex-wrap gap-2">
                     <button v-if="expandable" type="button" class="admin-page-button gap-2" @click="openExpanded">
                         <Maximize2 aria-hidden="true" class="h-4 w-4" /> Enlarge
                     </button>
-                    <a :href="url" :download="filename" class="inline-flex items-center gap-2 rounded-lg border border-blue-200 px-3 py-2 text-sm font-medium text-[#0D47A1] hover:bg-blue-50">
+                    <a :href="url" :download="filename" class="inline-flex items-center gap-2 rounded-lg border border-brand-200 px-3 py-2 text-sm font-medium text-brand-900 hover:bg-brand-50">
                         <Download aria-hidden="true" class="h-4 w-4" /> {{ mimeType === 'application/pdf' ? 'Download PDF' : 'Download image' }}
                     </a>
                 </div>
-                <iframe v-if="mimeType === 'application/pdf'" :src="url" :title="title" class="w-full rounded-lg border border-blue-100 bg-white" :class="inline ? ['h-[min(60dvh,36rem)]', fillHeight && 'md:h-auto md:min-h-0 md:flex-1'] : 'h-[min(70dvh,52rem)]'"></iframe>
+                <iframe v-if="mimeType === 'application/pdf'" :src="url" :title="title" class="w-full rounded-lg border border-brand-100 bg-white" :class="inline ? ['h-[min(60dvh,36rem)]', fillHeight && 'md:h-auto md:min-h-0 md:flex-1'] : 'h-[min(70dvh,52rem)]'"></iframe>
                 <img v-else :src="url" :alt="title" class="mx-auto max-w-full object-contain" :class="inline ? 'max-h-[60dvh]' : 'max-h-[70dvh]'" />
             </template>
             <p v-else-if="errorMessage" role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ errorMessage }}</p>
-            <p v-else role="status" class="rounded-lg bg-blue-50 p-3 text-sm text-gray-600">Preparing preview...</p>
+            <p v-else role="status" class="rounded-lg bg-brand-50 p-3 text-sm text-gray-600">Preparing preview...</p>
         </component>
     </Teleport>
     <Teleport v-if="expandable" to="body">
         <dialog ref="expandedDialog" :aria-labelledby="expandedTitleId" class="fixed inset-0 m-auto h-[calc(100dvh-1rem)] max-h-none w-[calc(100%-1rem)] max-w-none overflow-hidden rounded-xl bg-white p-0 shadow-xl backdrop:bg-black/60" @cancel.prevent="closeExpanded" @close="expanded = false">
             <div v-if="expanded && url" class="flex h-full flex-col">
-                <div class="flex shrink-0 items-center justify-between gap-3 border-b border-blue-100 px-4 py-2">
-                    <h2 :id="expandedTitleId" class="min-w-0 break-words font-semibold text-[#0D47A1]">{{ title }}</h2>
-                    <button type="button" autofocus aria-label="Close enlarged preview" class="shrink-0 rounded-lg p-2 hover:bg-blue-50" @click="closeExpanded"><X aria-hidden="true" class="h-5 w-5" /></button>
+                <div class="flex shrink-0 items-center justify-between gap-3 border-b border-brand-100 px-4 py-2">
+                    <h2 :id="expandedTitleId" class="min-w-0 break-words font-semibold text-brand-900">{{ title }}</h2>
+                    <button type="button" autofocus aria-label="Close enlarged preview" class="shrink-0 rounded-lg p-2 hover:bg-brand-50" @click="closeExpanded"><X aria-hidden="true" class="h-5 w-5" /></button>
                 </div>
                 <iframe v-if="mimeType === 'application/pdf'" :src="url" :title="title" class="w-full min-h-0 flex-1 bg-white"></iframe>
                 <div v-else class="flex min-h-0 flex-1 items-center justify-center bg-slate-50 p-3">

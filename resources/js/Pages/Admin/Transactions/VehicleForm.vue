@@ -11,8 +11,8 @@ watch(() => vehicle.value.id, id => {
 watch(() => vehicle.value.mode, () => Object.assign(vehicle.value, { id: '', make_type: '', plate_number: '', motor_number: '', chassis_number: '' }))
 </script>
 <template>
-    <div class="space-y-4 rounded-lg border border-blue-100 p-4">
-        <h3 class="font-semibold text-[#0D47A1]">Vehicle information</h3>
+    <div class="space-y-4 rounded-lg border border-brand-100 p-4">
+        <h3 class="font-semibold text-brand-900">Vehicle information</h3>
         <Field v-if="allowNew" v-model="vehicle.mode" name="vehicle.mode" label="Vehicle source" :options="[{ value: 'existing', label: 'Select registered vehicle' }, { value: 'new', label: 'Register a new vehicle' }]" :errors="errors" required />
         <Field v-if="vehicle.mode === 'existing'" v-model="vehicle.id" name="vehicle.id" label="Vehicle" :options="choices" :errors="errors" required />
         <p v-if="!allowNew && !vehicles.length" class="text-sm text-amber-700">Assign a vehicle to this franchise before requesting renewal.</p>

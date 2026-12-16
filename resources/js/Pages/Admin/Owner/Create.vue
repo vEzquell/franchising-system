@@ -221,13 +221,13 @@ onBeforeUnmount(() => optionsRequest?.abort())
         <dialog ref="dialog" aria-labelledby="owner-form-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto p-0" :class="wizard ? 'max-w-xl' : 'max-w-md'" @cancel.prevent="close" @close="open = false">
             <header class="admin-panel-header flex items-center justify-between gap-4">
                 <div class="flex items-center gap-3">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E3F2FD] text-[#0D47A1]"><Users aria-hidden="true" class="h-4 w-4" /></span>
-                    <h2 id="owner-form-title" class="text-lg font-bold tracking-tight text-[#0D47A1]">{{ title }}</h2>
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-900"><Users aria-hidden="true" class="h-4 w-4" /></span>
+                    <h2 id="owner-form-title" class="text-lg font-bold tracking-tight text-brand-900">{{ title }}</h2>
                 </div>
-                <button type="button" aria-label="Close owner form" :disabled="processing" class="rounded-xl p-2 text-slate-500 hover:bg-blue-50 disabled:opacity-50" @click="close"><X aria-hidden="true" class="h-5 w-5" /></button>
+                <button type="button" aria-label="Close owner form" :disabled="processing" class="rounded-xl p-2 text-slate-500 hover:bg-brand-50 disabled:opacity-50" @click="close"><X aria-hidden="true" class="h-5 w-5" /></button>
             </header>
-            <ol v-if="wizard" aria-label="Owner setup steps" class="flex flex-wrap gap-2 border-b border-blue-100 bg-blue-50/60 px-5 py-3 text-xs font-semibold">
-                <li v-for="(item, index) in steps" :key="item.id" :aria-current="step === index ? 'step' : undefined" class="rounded-full px-3 py-1.5" :class="step === index ? 'bg-[#0D47A1] text-white' : 'bg-white text-slate-600'">{{ index + 1 }}. {{ item.label }}</li>
+            <ol v-if="wizard" aria-label="Owner setup steps" class="flex flex-wrap gap-2 border-b border-brand-100 bg-brand-50/60 px-5 py-3 text-xs font-semibold">
+                <li v-for="(item, index) in steps" :key="item.id" :aria-current="step === index ? 'step' : undefined" class="rounded-full px-3 py-1.5" :class="step === index ? 'bg-brand-900 text-white' : 'bg-white text-slate-600'">{{ index + 1 }}. {{ item.label }}</li>
             </ol>
             <form class="space-y-4 p-5" @submit.prevent="submit">
                 <p v-if="assignOnly" class="text-sm text-gray-600">Owner: <strong>{{ formatOwnerName(owner) }}</strong></p>
@@ -236,7 +236,7 @@ onBeforeUnmount(() => optionsRequest?.abort())
                     <template v-if="currentStep === 'owner'">
                         <div v-for="field in fields" :key="field.key">
                             <label :for="`owner-${field.key}`" class="mb-2 block text-sm font-medium text-gray-700">{{ field.label }} <span v-if="field.required" aria-hidden="true" class="text-red-600">*</span></label>
-                            <input v-uppercase :id="`owner-${field.key}`" v-model="form[field.key]" :type="field.type ?? 'text'" :required="field.required" :maxlength="field.max" :aria-invalid="!!errors[field.key]" :aria-describedby="`owner-${field.key}-error`" class="w-full rounded-lg border border-[#90CAF9] px-3 py-2.5 text-sm focus:outline-[#2196F3]" />
+                            <input v-uppercase :id="`owner-${field.key}`" v-model="form[field.key]" :type="field.type ?? 'text'" :required="field.required" :maxlength="field.max" :aria-invalid="!!errors[field.key]" :aria-describedby="`owner-${field.key}-error`" class="w-full rounded-lg border border-brand-300 px-3 py-2.5 text-sm focus:outline-brand-700" />
                             <p :id="`owner-${field.key}-error`" role="alert" class="mt-1 text-sm text-red-600">{{ errors[field.key] }}</p>
                             <div v-if="field.key === 'last_name' && !owner" aria-live="polite">
                                 <div v-if="nameMatches.length" class="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
@@ -256,13 +256,13 @@ onBeforeUnmount(() => optionsRequest?.abort())
                         <div v-if="franchise" class="grid gap-3 sm:grid-cols-2">
                             <div>
                                 <label for="setup-owner-start" class="mb-2 block text-sm font-medium">{{ issueDate ? 'Ownership start date' : 'Franchise issue date' }}</label>
-                                <input id="setup-owner-start" v-model="startedAt" type="date" required :readonly="!!issueDate" :aria-invalid="!!errors.started_at" class="w-full rounded-lg border border-blue-300 px-3 py-2.5 text-sm read-only:bg-slate-50" />
+                                <input id="setup-owner-start" v-model="startedAt" type="date" required :readonly="!!issueDate" :aria-invalid="!!errors.started_at" class="w-full rounded-lg border border-brand-300 px-3 py-2.5 text-sm read-only:bg-slate-50" />
                                 <p class="mt-1 text-xs text-gray-600">{{ issueDate ? 'Uses the franchise issue date.' : 'Also saved as the ownership start date.' }}</p>
                                 <p v-if="errors.started_at" role="alert" class="mt-1 text-sm text-red-600">{{ errors.started_at }}</p>
                             </div>
                             <div>
                                 <label for="setup-franchise-expiration" class="mb-2 block text-sm font-medium">Franchise expiration date</label>
-                                <input id="setup-franchise-expiration" v-model="expirationDate" type="date" required :min="startedAt || undefined" :aria-invalid="!!errors.expiration_date" class="w-full rounded-lg border border-blue-300 px-3 py-2.5 text-sm" />
+                                <input id="setup-franchise-expiration" v-model="expirationDate" type="date" required :min="startedAt || undefined" :aria-invalid="!!errors.expiration_date" class="w-full rounded-lg border border-brand-300 px-3 py-2.5 text-sm" />
                                 <p v-if="errors.expiration_date" role="alert" class="mt-1 text-sm text-red-600">{{ errors.expiration_date }}</p>
                             </div>
                         </div>
@@ -272,19 +272,19 @@ onBeforeUnmount(() => optionsRequest?.abort())
                         <p v-if="loadingOptions" role="status" class="text-sm text-gray-600">Loading vehicle and route options...</p>
                         <p v-else-if="optionsError" role="alert" class="text-sm text-red-600">Unable to load vehicles and routes. <button type="button" class="underline" @click="loadOptions">Retry</button></p>
                         <template v-else>
-                            <div v-if="currentVehicle" class="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-slate-700">
-                                <p class="font-semibold text-[#0D47A1]">Current vehicle</p>
+                            <div v-if="currentVehicle" class="rounded-lg border border-brand-100 bg-brand-50 p-3 text-sm text-slate-700">
+                                <p class="font-semibold text-brand-900">Current vehicle</p>
                                 <p>{{ [currentVehicle.make_type, currentVehicle.plate_number, currentVehicle.motor_number, currentVehicle.chassis_number].filter(Boolean).join(' · ') }}</p>
                                 <p class="mt-1 text-xs">This vehicle stays linked to the franchise.</p>
                             </div>
                             <template v-else>
-                                <label class="flex items-center gap-2 text-sm font-medium"><input v-model="linkVehicle" type="checkbox" class="size-4 accent-[#0D47A1]" /> Link a vehicle</label>
+                                <label class="flex items-center gap-2 text-sm font-medium"><input v-model="linkVehicle" type="checkbox" class="size-4 accent-brand-900" /> Link a vehicle</label>
                                 <VehicleForm v-if="linkVehicle" v-model="vehicle" :vehicles="vehicles" :errors="errors" :editable="false" />
                             </template>
                             <p v-if="errors.vehicle || ((vehicle.mode === 'new' || currentVehicle) && errors['vehicle.id'])" role="alert" class="text-sm text-red-600">{{ errors.vehicle || errors['vehicle.id'] }}</p>
                             <div>
                                 <label for="setup-franchise-route" class="mb-2 block text-sm font-medium">Route / liner</label>
-                                <select id="setup-franchise-route" v-model="linerId" :aria-invalid="!!errors.liner_id" class="w-full rounded-lg border border-blue-300 bg-white px-3 py-2.5 text-sm">
+                                <select id="setup-franchise-route" v-model="linerId" :aria-invalid="!!errors.liner_id" class="w-full rounded-lg border border-brand-300 bg-white px-3 py-2.5 text-sm">
                                     <option value="">{{ currentLinerId ? 'Keep current route' : 'No route selected' }}</option>
                                     <option v-for="liner in liners" :key="liner.id" :value="liner.id">{{ liner.route }} ({{ liner.name }})</option>
                                 </select>
@@ -297,10 +297,10 @@ onBeforeUnmount(() => optionsRequest?.abort())
                         <Attachments v-model="files" :errors="errors" />
                     </template>
                 </fieldset>
-                <div class="flex flex-wrap justify-end gap-3 border-t border-[#E3F2FD] pt-5">
+                <div class="flex flex-wrap justify-end gap-3 border-t border-brand-100 pt-5">
                     <button type="button" :disabled="processing" class="rounded-lg border border-gray-200 px-4 py-2.5 text-sm text-gray-600 disabled:opacity-50" @click="close">Cancel</button>
                     <button v-if="step > 0" type="button" :disabled="processing" class="rounded-lg border border-gray-200 px-4 py-2.5 text-sm text-gray-600 disabled:opacity-50" @click="goToStep(step - 1)">Back</button>
-                    <button v-else-if="wizard && !assignOnly" type="button" :disabled="processing" class="rounded-lg border border-blue-200 px-4 py-2.5 text-sm text-[#0D47A1] disabled:opacity-50" @click="saveOwnerOnly">Save owner only</button>
+                    <button v-else-if="wizard && !assignOnly" type="button" :disabled="processing" class="rounded-lg border border-brand-200 px-4 py-2.5 text-sm text-brand-900 disabled:opacity-50" @click="saveOwnerOnly">Save owner only</button>
                     <button type="submit" :disabled="processing || (currentStep === 'franchise' && !franchise) || (currentStep === 'vehicle' && (loadingOptions || optionsError))" class="admin-primary-button">{{ processing ? 'Saving...' : isLastStep ? (assignOnly ? 'Assign Franchise' : 'Save Owner') : 'Next' }}</button>
                 </div>
             </form>
