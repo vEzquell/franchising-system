@@ -6,6 +6,7 @@
     import ReportFields from './ReportFields.vue'
     import Attachments from './Attachments.vue'
     import RenewalDetails from './RenewalDetails.vue'
+    import FilingAmendment from './FilingAmendment.vue'
     import Field from './Field.vue'
     import { attachmentRequirementsFor, transactionTypes } from './transactionTypes'
 
@@ -47,6 +48,8 @@
     const renewalFields = ref({})
     const substitutionFields = ref({})
     const transferFields = ref({})
+    const emptyAmendment = () => ({ owner_id: '', owner: {}, vehicle_id: '', vehicle: {} })
+    const amendmentFields = ref(emptyAmendment())
     const newOwnerFields = [
         { key: 'first_name', label: 'First name', required: true },
         { key: 'middle_name', label: 'Middle name' },
@@ -67,7 +70,8 @@
     const includesRenewal = computed(() => selectedTypeValue.value === 'renewal' || selectedType.value?.types?.includes('renewal'))
     const includesSubstitution = computed(() => selectedTypeValue.value === 'substitution' || selectedType.value?.types?.includes('substitution'))
     const includesTransfer = computed(() => selectedTypeValue.value === 'transfer' || selectedType.value?.types?.includes('transfer'))
-    const needsFilingDetails = computed(() => includesRenewal.value || includesSubstitution.value || includesTransfer.value)
+    const includesAmendment = computed(() => selectedTypeValue.value === 'amendment' || selectedType.value?.types?.includes('amendment'))
+    const needsFilingDetails = computed(() => includesRenewal.value || includesSubstitution.value || includesTransfer.value || includesAmendment.value)
     const detailsFranchiseId = computed(() => open.value && needsFilingDetails.value ? franchise.value?.id : null)
     const previousVehicleOptions = computed(() => (renewalDetails.value?.vehicles ?? []).map(vehicle => ({
         value: vehicle.id,
@@ -109,7 +113,10 @@
         loadingRenewal.value = true
         try {
             const { data } = await http.get(route('transactions.renewal-details', franchiseId), {
-                params: includesTransfer.value ? { include_transfer: 1 } : undefined,
+                params: {
+                    include_transfer: includesTransfer.value ? 1 : undefined,
+                    include_amendment: includesAmendment.value ? 1 : undefined,
+                },
                 signal: request.signal,
             })
             if (!request.signal.aborted) {
@@ -118,6 +125,11 @@
                     renewalFields.value.mv_file_no = ''
                 }
                 renewalDetails.value = data
+                for (const [group, targets] of Object.entries({ owner: data.amendment_owners ?? [], vehicle: data.vehicles })) {
+                    if (!targets.some(target => target.id === amendmentFields.value[`${group}_id`])) {
+                        amendmentFields.value[`${group}_id`] = ''
+                    }
+                }
                 if (includesTransfer.value) {
                     transferFields.value.liner_id = data.liners.find(liner =>
                         liner.name === previousLiner?.name && liner.route === previousLiner?.route)?.id ?? 'current'
@@ -141,9 +153,10 @@
         loadFilingDetails(true)
     }
 
-    watch([detailsFranchiseId, includesTransfer], () => {
+    watch([detailsFranchiseId, includesTransfer, includesAmendment], () => {
         substitutionFields.value = {}
         transferFields.value = {}
+        amendmentFields.value = emptyAmendment()
         loadFilingDetails()
     })
     onBeforeUnmount(() => renewalRequest?.abort())
@@ -252,6 +265,28 @@
                 if (value?.trim()) payload.append(`${prefix}[transfer_details][${field}]`, value.trim())
             }
         }
+        if (includesAmendment.value) {
+            let hasAmendment = false
+            for (const group of ['owner', 'vehicle']) {
+                const target = amendmentFields.value[`${group}_id`]
+                const changes = Object.entries(amendmentFields.value[group]).filter(([, value]) => value?.trim())
+                if (!changes.length) continue
+                if (!target) {
+                    errors.value = { [`filings.0.amendment_details.${group}_id`]: `Select a current ${group} to amend.` }
+                    return
+                }
+
+                hasAmendment = true
+                payload.append(`${prefix}[amendment_details][${group}_id]`, target)
+                for (const [field, value] of changes) {
+                    payload.append(`${prefix}[amendment_details][${group}][${field}]`, value.trim())
+                }
+            }
+            if (!hasAmendment) {
+                errors.value = { 'filings.0.amendment_details': 'Enter at least one proposed owner or vehicle change.' }
+                return
+            }
+        }
         files.value.forEach(({ document_name, file }, index) => {
             const attachment = `${prefix}[attachments][${index}]`
             payload.append(`${attachment}[document_name]`, document_name)
@@ -340,6 +375,12 @@
                         />
                         <button v-if="renewalError || activeFieldErrors['substitution_details.previous_vehicle_id'] || activeFieldErrors['transfer_details.liner_id'] || Object.keys(activeFieldErrors).some(field => field.startsWith('renewal_details.'))" type="button" class="text-sm font-semibold text-brand-900 underline" @click="loadFilingDetails()">Refresh franchise details</button>
                     </template>
+                    <FilingAmendment
+                        v-if="includesAmendment && renewalDetails"
+                        v-model="amendmentFields"
+                        :details="renewalDetails"
+                        :errors="activeFieldErrors"
+                    />
                     <fieldset v-if="includesTransfer && renewalDetails" class="space-y-3 rounded-xl border border-brand-100 p-4">
                         <legend class="px-1 text-sm font-semibold text-slate-800">New owner and operation</legend>
                         <p v-if="activeFieldErrors.transfer_details" role="alert" class="text-sm text-red-600">{{ activeFieldErrors.transfer_details }}</p>

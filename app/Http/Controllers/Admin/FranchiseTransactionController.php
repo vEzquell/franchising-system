@@ -46,7 +46,8 @@ class FranchiseTransactionController extends Controller
             'franchise', 'creator:id,name', 'processor:id,name', 'firstApprover:id,name', 'secondApprover:id,name', 'endorser:id,name', 'approver:id,name',
             'vehicleDetails.vehicle', 'filingVehicle:id,make_type,plate_number,mv_file_no,motor_number,chassis_number',
             'attachments', $renewalOwner, 'substitution.previousVehicle', 'substitution.newVehicle',
-            'amendment.changes', 'amendment.transfer',
+            'amendment.changes', 'amendment.transfer', 'amendment.owner:id,first_name,middle_name,last_name,suffix',
+            'amendment.vehicle:id,make_type,plate_number,motor_number',
         ])->findOrFail($transaction->id);
 
         $canProcess = $reviewer->can('process transactions');
@@ -71,10 +72,24 @@ class FranchiseTransactionController extends Controller
         if ($transfer !== null && ! ($showOwnerContacts || $canProcess || $transaction->created_by === $reviewer->id)) {
             $transfer['new_owner'] = Arr::except($transfer['new_owner'], ['address', 'contact_number']);
         }
+        $data = $this->references->serialize($transaction);
+        if (isset($data['amendment']) && ! $showOwnerContacts) {
+            $data['amendment']['changes'] = collect($data['amendment']['changes'])
+                ->map(function (array $change) use ($canProcess, $transaction, $reviewer): array {
+                    if (in_array($change['field_name'], ['owner.address', 'owner.contact_number'], true)) {
+                        $change['old_value'] = null;
+                        if (! $canProcess && $transaction->created_by !== $reviewer->id) {
+                            $change['new_value'] = null;
+                        }
+                    }
+
+                    return $change;
+                })->all();
+        }
 
         return response()->json([
             'transaction' => [
-                ...$this->references->serialize($transaction),
+                ...$data,
                 'current_owners' => $currentOwners,
                 'substitution_details' => $transaction->substitution_details === null
                     ? null : Arr::only($transaction->substitution_details, ['previous_vehicle', 'new_vehicle']),
@@ -403,6 +418,9 @@ class FranchiseTransactionController extends Controller
                 ...($canViewFranchise && $vehicles->isEmpty() ? ['id' => $franchise->id] : []),
             ],
             'owners' => $owners,
+            ...($request->boolean('include_amendment') ? [
+                'amendment_owners' => $ownerships->pluck('owner')->unique('id')->values()->map($this->references->serialize(...)),
+            ] : []),
             'current_ownerships' => $canEditOwner ? $ownerships->map(fn (FranchiseOwnership $ownership): array => $ownership->only(['id', 'started_at', 'owner'])) : [],
             'vehicles' => $vehicles,
             ...($request->boolean('include_transfer') ? [

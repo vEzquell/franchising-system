@@ -30,6 +30,7 @@ const attachmentRequirements = {
         '4_sides_photo_of_vehicle',
         'sketch_map_of_garage',
         'picture_of_garage',
+        'other_documents',
     ],
     sticker: [
         // 'sticker_application_form',
@@ -40,6 +41,7 @@ const attachmentRequirements = {
         'toda_certificate',
         'drivers_license',
         'government_id',
+        'other_documents',
     ],
     transfer: [
         'provisional_authority',
@@ -47,6 +49,7 @@ const attachmentRequirements = {
         'LTO_OR_CR_Authorization',
         'valid_government_id_previous_owner',
         'deed_of_conveyance',
+        'other_documents',
     ],
     substitution: [
         // 'application_form',
@@ -59,7 +62,7 @@ const attachmentRequirements = {
         'deed_of_conveyance',
         'insurance_policy',
         '4_sides_photo_of_vehicle',
-        
+        'other_documents',
     ],
 }
 

@@ -9,6 +9,7 @@ use App\Models\FranchiseTransfer;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -16,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 class OwnerService
 {
-    public function transfer(Franchise $franchise, FranchiseTransfer $transfer): FranchiseOwnership
+    public function transfer(Franchise $franchise, FranchiseTransfer $transfer, ?FranchiseOwnership $upcomingOwnership = null): FranchiseOwnership
     {
         $date = $transfer->transfer_date->toDateString();
         $ownerships = $franchise->ownerships()->onTimeline()
@@ -30,7 +31,14 @@ class OwnerService
 
         $previous->update(['ended_at' => $date]);
 
-        return $franchise->ownerships()->create(['franchise_owner_id' => $transfer->new_owner_id, 'started_at' => $date]);
+        $ownership = $upcomingOwnership ?? $franchise->ownerships()->make();
+        $ownership->fill([
+            'franchise_owner_id' => $transfer->new_owner_id,
+            'started_at' => $date,
+            'pending_transfer_id' => null,
+        ])->saveOrFail();
+
+        return $ownership;
     }
 
     public function paginate(string $search = ''): LengthAwarePaginator
@@ -46,6 +54,43 @@ class OwnerService
 
         return $query->orderBy('last_name')->orderBy('first_name')->orderBy('id')
             ->paginate(10)->withQueryString();
+    }
+
+    public function currentFranchises(FranchiseOwner $owner, bool $includeDetails): array
+    {
+        $ownerships = $owner->ownerships()->current()->onTimeline()
+            ->orderByDesc('started_at')->orderByDesc('id');
+
+        if ($includeDetails) {
+            $ownerships->with([
+                'franchise:id,franchise_number,status,date_issued,expiration_date,ttfo_number,liner_id',
+                'franchise.liner:id,name,route',
+                'franchise.vehicleAssignments' => fn (HasMany $assignments) => $assignments->current()
+                    ->orderByDesc('started_at')->orderByDesc('id'),
+                'franchise.vehicleAssignments.vehicle:id,make_type,plate_number,mv_file_no,motor_number,chassis_number',
+            ]);
+        } else {
+            $ownerships->with('franchise:id,franchise_number,status,date_issued,expiration_date');
+        }
+
+        return $ownerships->get(['id', 'franchise_id', 'started_at'])
+            ->unique('franchise_id')
+            ->sortBy('franchise.franchise_number', SORT_NATURAL | SORT_FLAG_CASE)
+            ->map(function (FranchiseOwnership $ownership) use ($includeDetails): array {
+                $franchise = $ownership->franchise;
+
+                return [
+                    ...$franchise->only(['id', 'franchise_number', 'status']),
+                    'started_at' => $ownership->started_at->toDateString(),
+                    'date_issued' => $franchise->date_issued?->toDateString(),
+                    'expiration_date' => $franchise->expiration_date?->toDateString(),
+                    ...($includeDetails ? [
+                        'ttfo_number' => $franchise->ttfo_number,
+                        'liner' => $franchise->liner?->only(['name', 'route']),
+                        'vehicles' => $franchise->vehicleAssignments->pluck('vehicle')->filter()->unique('id')->values()->all(),
+                    ] : []),
+                ];
+            })->values()->all();
     }
 
     /** @return Collection<int, FranchiseOwner> */

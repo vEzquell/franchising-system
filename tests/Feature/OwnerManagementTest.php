@@ -5,6 +5,7 @@ use App\Models\Franchise;
 use App\Models\FranchiseOwner;
 use App\Models\Liner;
 use App\Models\User;
+use App\Models\Vehicle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -48,6 +49,65 @@ test('owners are paginated searchable and omit franchise assignments', function 
         $this->getJson(route('owners.index', ['search' => $search]))->assertOk()->assertJsonPath('owners.total', 1)->assertJsonPath('owners.data.0.contact_number', '09123456789')->assertJsonMissingPath('owners.data.0.ownerships');
     }
     $this->getJson(route('owners.index', ['search' => 'missing']))->assertOk()->assertJsonPath('owners.total', 0);
+});
+
+test('owner details show all current franchises and only current vehicles with franchise access', function () {
+    $owner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
+    $other = FranchiseOwner::create(['first_name' => 'Maria', 'last_name' => 'Reyes']);
+    $startedAt = today()->subYears(2)->toDateString();
+    $franchise = Franchise::create([
+        'franchise_number' => 'F-001', 'ttfo_number' => '26-004', 'status' => 'active',
+        'date_issued' => $startedAt, 'expiration_date' => today()->subYear()->toDateString(),
+    ]);
+    $franchise->liner()->associate(Liner::create(['name' => 'City Liners', 'route' => 'East Terminal']))->save();
+    $second = Franchise::create(['franchise_number' => 'F-002']);
+    foreach ([$franchise, $second] as $current) {
+        $owner->ownerships()->create(['franchise_id' => $current->id, 'started_at' => $startedAt]);
+    }
+
+    $former = Franchise::create(['franchise_number' => 'F-PAST']);
+    $owner->ownerships()->create(['franchise_id' => $former->id, 'started_at' => $startedAt, 'ended_at' => today()]);
+    $other->ownerships()->create(['franchise_id' => $former->id, 'started_at' => today()]);
+    $future = Franchise::create(['franchise_number' => 'F-FUTURE']);
+    $owner->ownerships()->create(['franchise_id' => $future->id, 'started_at' => today()->addDay()]);
+    $reference = Franchise::create(['franchise_number' => 'F-REFERENCE']);
+    $owner->ownerships()->create(['franchise_id' => $reference->id, 'started_at' => $startedAt, 'reference_only' => true]);
+
+    $vehicle = Vehicle::create(['make_type' => 'Motorcycle', 'plate_number' => 'NEW-001', 'mv_file_no' => '00012', 'motor_number' => 'M-1', 'chassis_number' => 'C-1']);
+    $franchise->vehicleAssignments()->create(['vehicle_id' => $vehicle->id, 'started_at' => today()]);
+    $retired = Vehicle::create(['make_type' => 'Retired motorcycle', 'plate_number' => 'OLD-001']);
+    $franchise->vehicleAssignments()->create(['vehicle_id' => $retired->id, 'started_at' => $startedAt, 'ended_at' => today()]);
+    $scheduled = Vehicle::create(['make_type' => 'Scheduled motorcycle', 'plate_number' => 'FUT-001']);
+    $franchise->vehicleAssignments()->create(['vehicle_id' => $scheduled->id, 'started_at' => today()->addDay()]);
+
+    $url = route('owners.details', $owner);
+    $this->getJson($url)->assertUnauthorized();
+    $franchisePermission = Permission::create(['name' => 'view franchise', 'guard_name' => 'web']);
+    $franchiseViewer = User::create(['name' => 'Franchise Viewer', 'username' => 'franchise-viewer', 'password' => 'password']);
+    $franchiseViewer->givePermissionTo($franchisePermission);
+    $this->actingAs($franchiseViewer)->getJson($url)->assertForbidden();
+
+    $this->actingAs($this->staff)->getJson($url)->assertOk()
+        ->assertJsonPath('can_view_franchise_details', false)
+        ->assertJsonCount(2, 'franchises')
+        ->assertJsonPath('franchises.0.franchise_number', 'F-001')
+        ->assertJsonPath('franchises.1.franchise_number', 'F-002')
+        ->assertJsonMissingPath('franchises.0.vehicles')
+        ->assertJsonMissingPath('franchises.0.ttfo_number')
+        ->assertJsonMissingPath('franchises.0.liner');
+
+    $this->staff->givePermissionTo($franchisePermission);
+    $this->getJson($url)->assertOk()
+        ->assertJsonPath('can_view_franchise_details', true)
+        ->assertJsonCount(2, 'franchises')
+        ->assertJsonPath('franchises.0.started_at', $startedAt)
+        ->assertJsonPath('franchises.0.status', 'expired')
+        ->assertJsonPath('franchises.0.ttfo_number', '26-004')
+        ->assertJsonPath('franchises.0.liner.name', 'City Liners')
+        ->assertJsonCount(1, 'franchises.0.vehicles')
+        ->assertJsonPath('franchises.0.vehicles.0.plate_number', 'NEW-001')
+        ->assertJsonPath('franchises.0.vehicles.0.mv_file_no', '00012')
+        ->assertJsonCount(0, 'franchises.1.vehicles');
 });
 
 test('owner name lookup returns possible matches without creating an owner', function () {

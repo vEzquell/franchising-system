@@ -157,28 +157,30 @@
         <Head title="Transactions" />
 
         <div class="admin-page">
-            <div class="@container w-full min-w-0 space-y-5">
-                <header class="flex flex-wrap items-center justify-between gap-4">
-                    <AdminPageHeading title="Transactions" :icon="FileText" />
-                    <div class="flex flex-wrap items-center gap-2.5">
-                        <button type="button" class="admin-page-button min-h-10 gap-2 px-4 text-sm font-semibold" @click="reportOpen = true">
-                            <Layers aria-hidden="true" class="size-4" />
-                            Batch Report
-                        </button>
-                        <button type="button" class="admin-primary-button min-h-10" @click="openCreate">
-                            <Plus aria-hidden="true" class="size-4" />
-                            New Transaction
-                        </button>
-                    </div>
-                </header>
-
+            <div class="@container flex w-full min-w-0 flex-1 flex-col gap-5">
                 <p v-if="notice" role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ notice }}</p>
                 <p v-if="errorMessage" role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                     {{ errorMessage }}
                     <button type="button" class="font-semibold underline" @click="loadTransactions()">Retry</button>
                 </p>
 
-                <section class="admin-panel">
+                <section aria-labelledby="transactions-title" class="admin-panel">
+                    <header class="admin-panel-header flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                        <AdminPageHeading title="Transactions" title-id="transactions-title" :icon="FileText" :count="transactions.total">
+                            File transactions, track approvals, and review corrections.
+                        </AdminPageHeading>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <button type="button" class="admin-page-button min-h-10 gap-2 px-4 text-sm font-semibold" @click="reportOpen = true">
+                                <Layers aria-hidden="true" class="size-4" />
+                                Batch Report
+                            </button>
+                            <button type="button" class="admin-primary-button min-h-10" @click="openCreate">
+                                <Plus aria-hidden="true" class="size-4" />
+                                New Transaction
+                            </button>
+                        </div>
+                    </header>
+
                     <div class="admin-panel-header space-y-4 px-4 py-4 sm:px-5 sm:py-5">
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <h2 class="flex items-center gap-2 text-sm font-semibold text-slate-800">
@@ -250,7 +252,7 @@
                                     <th scope="col" class="px-3 py-3" role="columnheader">Transaction type</th>
                                     <th scope="col" class="px-3 py-3" role="columnheader">Status</th>
                                     <th scope="col" class="px-3 py-3" role="columnheader">Created</th>
-                                    <th scope="col" class="px-3 py-3" role="columnheader">Approved by</th>
+                                    <th scope="col" class="px-3 py-3" role="columnheader">Processed by</th>
                                     <th scope="col" class="px-5 py-3 text-right" role="columnheader">Actions</th>
                                 </tr>
                             </thead>
@@ -274,11 +276,10 @@
                                     <td class="min-w-0 border-t border-slate-100 pt-2 text-slate-700 @3xl:border-0 @3xl:px-3 @3xl:py-3.5" role="cell">
                                         <span class="mb-0.5 block text-xs font-medium text-slate-500 @3xl:hidden">Created</span>
                                         <time :datetime="transaction.created_at ?? undefined" :title="transaction.created_at ? new Date(transaction.created_at).toLocaleString() : undefined">{{ formatTime(transaction.created_at) }}</time>
-                                        <span class="mt-0.5 block text-xs wrap-anywhere text-slate-500">By {{ transaction.creator?.name ?? 'Unknown' }}</span>
                                     </td>
                                     <td class="min-w-0 border-t border-slate-100 pt-2 text-right wrap-anywhere text-slate-700 @3xl:border-0 @3xl:px-3 @3xl:py-3.5 @3xl:text-left" role="cell">
-                                        <span class="mb-0.5 block text-xs font-medium text-slate-500 @3xl:hidden">Approved by</span>
-                                        {{ transaction.status === 'approved' ? (transaction.approver?.name ?? 'Unknown') : '—' }}
+                                        <span class="mb-0.5 block text-xs font-medium text-slate-500 @3xl:hidden">Processed by</span>
+                                        {{ transaction.creator?.name ?? 'Unknown' }}
                                     </td>
                                     <td class="col-start-2 row-start-1 text-right @3xl:px-5 @3xl:py-3.5" role="cell">
                                         <button type="button" class="admin-page-button min-h-9 gap-1.5 rounded-lg px-2.5 text-xs font-semibold"

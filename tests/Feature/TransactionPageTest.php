@@ -786,6 +786,90 @@ test('a filer can add a requested document to a returned transaction that had no
     $this->assertDatabaseCount('attachments', 1);
 });
 
+test('amendment filings record proposed owner and vehicle details for review', function (string $type) {
+    $franchise = Franchise::create(['franchise_number' => 'F-DETAILS-AMENDMENT']);
+    $owner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz', 'address' => 'Old Street']);
+    $owner->ownerships()->create(['franchise_id' => $franchise->id, 'started_at' => today()->subYear()]);
+    $vehicle = Vehicle::create(['make_type' => 'Yamaha', 'plate_number' => 'ABC-123']);
+    $franchise->vehicleAssignments()->create(['vehicle_id' => $vehicle->id, 'started_at' => today()->subYear()]);
+    $this->staff->givePermissionTo(
+        Permission::create(['name' => 'view franchise', 'guard_name' => 'web']),
+        Permission::create(['name' => 'view owners', 'guard_name' => 'web']),
+    );
+
+    $details = $this->actingAs($this->staff)
+        ->getJson(protectedRecordRoute('transactions.renewal-details', $franchise).'?include_amendment=1')
+        ->assertOk()->assertJsonPath('amendment_owners.0.address', 'Old Street')
+        ->json();
+
+    $filing = [
+        'transaction_type' => $type,
+        'amendment_details' => [
+            'owner_id' => $details['amendment_owners'][0]['id'],
+            'owner' => ['address' => 'New Street', 'last_name' => 'Reyes'],
+            'vehicle_id' => $details['vehicles'][0]['id'],
+            'vehicle' => ['plate_number' => 'DEF-456'],
+        ],
+    ];
+    if ($type === 'transfer_amendment') {
+        $filing['transfer_details'] = ['first_name' => 'Maria', 'last_name' => 'Santos'];
+    }
+
+    $this->postJson(route('transactions.file'), [
+        'franchise_id' => recordReference($franchise),
+        'filings' => [$filing],
+    ])->assertCreated();
+
+    $transaction = $franchise->transactions()->sole();
+    $url = protectedRecordRoute('transactions.show', $transaction);
+    $this->getJson($url)->assertOk()
+        ->assertJsonPath('transaction.amendment.owner.id', referenceMatches($owner))
+        ->assertJsonPath('transaction.amendment.vehicle.id', referenceMatches($vehicle))
+        ->assertJsonFragment(['field_name' => 'owner.address', 'old_value' => 'Old Street', 'new_value' => 'New Street'])
+        ->assertJsonFragment(['field_name' => 'owner.last_name', 'old_value' => 'Cruz', 'new_value' => 'Reyes'])
+        ->assertJsonFragment(['field_name' => 'vehicle.plate_number', 'old_value' => 'ABC-123', 'new_value' => 'DEF-456']);
+
+    expect($owner->fresh()->address)->toBe('Old Street');
+    expect($vehicle->fresh()->plate_number)->toBe('ABC-123');
+
+    if ($type === 'transfer_amendment') {
+        approveTransaction($this, $transaction);
+        expect($transaction->fresh()->amendment->transfer->newOwner->last_name)->toBe('Santos');
+        expect($transaction->fresh()->amendment->changes)->toHaveCount(3);
+    }
+
+    $viewer = User::create(['name' => 'Amendment Viewer', 'username' => 'tx-amendment-viewer', 'password' => 'password']);
+    $viewer->givePermissionTo('view transactions');
+    $this->actingAs($viewer)->getJson($url)->assertOk()
+        ->assertJsonFragment(['field_name' => 'owner.address', 'old_value' => null, 'new_value' => null])
+        ->assertJsonMissing(['old_value' => 'Old Street'])
+        ->assertJsonMissing(['new_value' => 'New Street']);
+})->with(['amendment', 'renewal_amendment', 'transfer_amendment']);
+
+test('amendment filings reject a target from another franchise and unsupported fields', function () {
+    $franchise = Franchise::create(['franchise_number' => 'F-AMENDMENT-TARGET']);
+    $other = Franchise::create(['franchise_number' => 'F-OTHER-TARGET']);
+    $vehicle = Vehicle::create(['make_type' => 'Yamaha', 'plate_number' => 'XYZ-123']);
+    $other->vehicleAssignments()->create(['vehicle_id' => $vehicle->id, 'started_at' => today()->subYear()]);
+    $this->actingAs($this->staff);
+
+    $payload = fn (array $details, string $type = 'amendment'): array => [
+        'franchise_id' => recordReference($franchise),
+        'filings' => [['transaction_type' => $type, 'amendment_details' => $details]],
+    ];
+    $url = route('transactions.file');
+
+    $this->postJson($url, $payload(['vehicle' => ['plate_number' => 'NEW-123']]))
+        ->assertUnprocessable()->assertJsonValidationErrors('filings.0.amendment_details.vehicle_id');
+    $this->postJson($url, $payload(['vehicle_id' => recordReference($vehicle), 'vehicle' => ['plate_number' => 'NEW-123']]))
+        ->assertUnprocessable()->assertJsonValidationErrors('filings.0.amendment_details.vehicle_id');
+    $this->postJson($url, $payload(['vehicle_id' => recordReference($vehicle), 'vehicle' => ['id' => '1']]))
+        ->assertUnprocessable()->assertJsonValidationErrors('filings.0.amendment_details.vehicle');
+    $this->postJson($url, $payload(['vehicle_id' => recordReference($vehicle), 'vehicle' => ['plate_number' => 'NEW-123']], 'renewal'))
+        ->assertUnprocessable()->assertJsonValidationErrors('filings.0.amendment_details');
+    $this->assertDatabaseCount('franchise_transactions', 0);
+});
+
 test('multiple transaction types can be filed with named or missing attachments', function () {
     Storage::fake('local');
     $this->staff->givePermissionTo(Permission::create(['name' => 'process transactions', 'guard_name' => 'web']));
@@ -1242,21 +1326,63 @@ test('a transfer saves the proposed owner and operation details and applies them
     expect($franchise->fresh()->liner_id)->toBe($previousLiner->id);
 
     $viewer = User::create(['name' => 'Transfer Viewer', 'username' => 'tx-transfer-viewer', 'password' => 'password']);
-    $viewer->givePermissionTo('view transactions');
+    $viewer->givePermissionTo('view transactions', Permission::findOrCreate('view ownerships', 'web'));
     $this->actingAs($viewer)->getJson($detailsUrl)->assertOk()
         ->assertJsonPath('transaction.transfer_details.new_owner.last_name', 'Santos')
         ->assertJsonMissingPath('transaction.transfer_details.new_owner.address')
         ->assertJsonMissingPath('transaction.transfer_details.new_owner.contact_number');
 
+    $upcoming = $franchise->ownerships()->where('pending_transfer_id', $transaction->id)->sole();
+    $ownershipsUrl = route('ownerships.index');
+    $this->getJson($ownershipsUrl.'?period=upcoming&search=Maria%20Santos')->assertOk()
+        ->assertJsonPath('ownerships.total', 1)
+        ->assertJsonPath('ownerships.data.0.id', $upcoming->id)
+        ->assertJsonPath('ownerships.data.0.awaiting_transfer_approval', true)
+        ->assertJsonPath('ownerships.data.0.started_at', null)
+        ->assertJsonPath('ownerships.data.0.owner.last_name', 'Santos')
+        ->assertJsonMissingPath('ownerships.data.0.owner.address')
+        ->assertJsonMissingPath('ownerships.data.0.pending_transfer');
+    $this->getJson($ownershipsUrl.'?period=current')->assertOk()
+        ->assertJsonPath('ownerships.total', 1)
+        ->assertJsonPath('ownerships.data.0.id', $previousOwnership->id);
+
     approveTransaction($this, $transaction);
 
     $current = $franchise->ownerships()->current()->sole();
+    expect($current->id)->toBe($upcoming->id);
     expect($current->owner->only(array_keys($newOwner)))->toBe($newOwner)
         ->and($previousOwnership->fresh()->ended_at->toDateString())->toBe(today()->toDateString())
         ->and($franchise->fresh()->liner_id)->toBe($newLiner->id)
         ->and($transaction->attachments()->sole()->franchise_ownership_id)->toBe($current->id)
         ->and($transaction->fresh()->amendment->transfer->new_owner_id)->toBe($current->franchise_owner_id);
+    $this->getJson($ownershipsUrl.'?period=upcoming')->assertOk()->assertJsonPath('ownerships.total', 0);
+    $this->getJson($ownershipsUrl.'?period=current')->assertOk()
+        ->assertJsonPath('ownerships.data.0.id', $upcoming->id)
+        ->assertJsonPath('ownerships.data.0.awaiting_transfer_approval', false);
 });
+
+test('rejected or cancelled transfers leave the current owner in place and disappear from upcoming ownerships', function (array $review) {
+    $franchise = Franchise::create(['franchise_number' => 'F-TRANSFER-INACTIVE']);
+    $owner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
+    $ownership = $owner->ownerships()->create(['franchise_id' => $franchise->id, 'started_at' => today()->subYear()]);
+    $this->staff->givePermissionTo(Permission::findOrCreate('view ownerships', 'web'));
+    $this->actingAs($this->staff)->postJson(route('transactions.file'), [
+        'franchise_id' => recordReference($franchise),
+        'filings' => [['transaction_type' => 'transfer', 'transfer_details' => ['first_name' => 'Maria', 'last_name' => 'Santos']]],
+    ])->assertCreated();
+    $transaction = $franchise->transactions()->sole();
+    $this->actingAs(transactionReviewer())->patchJson(protectedRecordRoute('transactions.status.update', $transaction), $review)->assertOk();
+
+    $this->actingAs($this->staff)->getJson(route('ownerships.index', ['period' => 'upcoming']))
+        ->assertOk()->assertJsonPath('ownerships.total', 0);
+    $this->getJson(route('ownerships.index'))->assertOk()
+        ->assertJsonPath('ownerships.total', 1)
+        ->assertJsonPath('ownerships.data.0.id', $ownership->id);
+    expect($ownership->fresh()->ended_at)->toBeNull();
+})->with([
+    'rejected' => [['status' => 'rejected', 'reason' => 'Check the transfer papers.']],
+    'cancelled' => [['status' => 'cancelled']],
+]);
 
 test('final approval rejects a transfer if the current owner changed after filing', function () {
     $franchise = Franchise::create(['franchise_number' => 'F-STALE-TRANSFER']);

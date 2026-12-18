@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\TransactionType;
+use App\Models\FranchiseAmendment;
 use App\Services\RecordReference;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -38,12 +39,23 @@ class FileFranchiseTransactionsRequest extends FormRequest
         $requiresReplacement = 'required_if:filings.*.transaction_type,'.$substitutionTypes;
         $transferTypes = implode(',', TransactionType::TRANSFER_FILING_TYPES);
         $requiresNewOwner = 'required_if:filings.*.transaction_type,'.$transferTypes;
+        $amendmentRules = [];
+        foreach (['owner' => FranchiseAmendment::OWNER_FIELDS, 'vehicle' => FranchiseAmendment::VEHICLE_FIELDS] as $group => $fields) {
+            $prefix = 'filings.*.amendment_details';
+            $amendmentRules["{$prefix}.{$group}"] = ['required_with:'.$prefix.'.'.$group.'_id', 'array:'.implode(',', array_keys($fields)), 'min:1'];
+            $amendmentRules["{$prefix}.{$group}_id"] = ['required_with:'.$prefix.'.'.$group, 'string', 'max:512'];
+            foreach ($fields as $field => $max) {
+                $amendmentRules["{$prefix}.{$group}.{$field}"] = ['sometimes', 'required', 'string', 'max:'.$max];
+            }
+        }
 
         return [
             'franchise_id' => ['required', 'integer', 'exists:franchises,id'],
             'filings' => ['required', 'array', 'list', 'min:1'],
-            'filings.*' => ['required', 'array:transaction_type,attachments,remarks,renewal_details,substitution_details,transfer_details'],
+            'filings.*' => ['required', 'array:transaction_type,attachments,remarks,renewal_details,substitution_details,transfer_details,amendment_details'],
             'filings.*.transaction_type' => [...TransactionType::INPUT_RULES, 'distinct'],
+            'filings.*.amendment_details' => ['sometimes', 'prohibited_unless:filings.*.transaction_type,'.implode(',', TransactionType::AMENDMENT_FILING_TYPES), 'array:owner_id,owner,vehicle_id,vehicle', 'min:1'],
+            ...$amendmentRules,
             'filings.*.renewal_details' => ['sometimes', 'prohibited_unless:filings.*.transaction_type,'.implode(',', TransactionType::RENEWAL_FILING_TYPES), 'array:ttfo_number,plate_number,mv_file_no,vehicle_id'],
             'filings.*.renewal_details.ttfo_number' => ['nullable', 'string', 'max:50'],
             'filings.*.renewal_details.plate_number' => ['nullable', 'string', 'max:20'],
@@ -78,6 +90,13 @@ class FileFranchiseTransactionsRequest extends FormRequest
         return [function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
                 return;
+            }
+
+            foreach ($this->input('filings', []) as $index => $filing) {
+                $amendment = $filing['amendment_details'] ?? null;
+                if ($amendment !== null && empty($amendment['owner']) && empty($amendment['vehicle'])) {
+                    $validator->errors()->add("filings.{$index}.amendment_details", 'Enter at least one proposed owner or vehicle change.');
+                }
             }
 
             $totalSize = 0;

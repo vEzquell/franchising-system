@@ -16,7 +16,10 @@ class FranchiseOwnership extends Model
         'started_at',
         'ended_at',
         'reference_only',
+        'pending_transfer_id',
     ];
+
+    protected $hidden = ['pending_transfer_id', 'pendingTransfer'];
 
     protected function casts(): array
     {
@@ -30,7 +33,7 @@ class FranchiseOwnership extends Model
     #[Scope]
     protected function onTimeline(Builder $query): Builder
     {
-        return $query->where('reference_only', false);
+        return $query->where('reference_only', false)->whereNotNull('started_at');
     }
 
     #[Scope]
@@ -50,6 +53,11 @@ class FranchiseOwnership extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(FranchiseOwner::class, 'franchise_owner_id');
+    }
+
+    public function pendingTransfer(): BelongsTo
+    {
+        return $this->belongsTo(FranchiseTransaction::class, 'pending_transfer_id');
     }
 
     public function attachments(): HasMany

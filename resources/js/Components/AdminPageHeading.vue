@@ -14,7 +14,7 @@ defineProps({
         </span>
         <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2.5">
-                <h1 :id="titleId" class="text-xl font-bold tracking-tight text-brand-900 sm:text-2xl">{{ title }}</h1>
+                <h1 :id="titleId" class="text-xl font-bold tracking-tight text-brand-900 uppercase sm:text-2xl">{{ title }}</h1>
                 <span v-if="count != null" class="rounded-full bg-brand-100 px-2.5 py-0.5 text-xs font-bold tabular-nums text-brand-900">{{ count }}</span>
             </div>
             <p v-if="$slots.default" class="mt-0.5 text-sm text-slate-500"><slot /></p>

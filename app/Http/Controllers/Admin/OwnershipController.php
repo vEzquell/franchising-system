@@ -37,6 +37,8 @@ class OwnershipController extends Controller
 
     public function show(Request $request, FranchiseOwnership $ownership, RecordReference $references): JsonResponse
     {
+        abort_if($ownership->pending_transfer_id !== null, 404);
+
         $ownership->load([
             'franchise:id,franchise_number',
             'owner:id,first_name,middle_name,last_name,suffix',
@@ -94,6 +96,8 @@ class OwnershipController extends Controller
 
     public function storeAttachments(StoreOwnershipAttachmentsRequest $request, FranchiseOwnership $ownership): JsonResponse
     {
+        abort_if($ownership->pending_transfer_id !== null, 404);
+
         $this->service->attach($ownership, $request->validated()['attachments']);
 
         return response()->json(['message' => 'Ownership documents uploaded.'], 201);

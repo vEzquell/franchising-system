@@ -5,6 +5,7 @@ import http from '@/lib/http'
 import { formatOwnerName } from '@/lib/formatOwnerName'
 import ReportFields from './ReportFields.vue'
 import Field from './Field.vue'
+import { amendmentFieldLabel, amendmentVehicleLabel } from './amendmentFields'
 import TransactionAttachments from './TransactionAttachments.vue'
 import EditFranchiseSection from '../Franchise/EditFranchiseSection.vue'
 const open = defineModel('open', { type: Boolean, default: false })
@@ -65,7 +66,7 @@ const vehicleFields = [
     { key: 'make_type', label: 'Make / type' },
     { key: 'plate_number', label: 'Plate number' },
     { key: 'mv_file_no', label: 'MV File No.' },
-    { key: 'motor_number', label: 'Motor number' },
+    { key: 'motor_number', label: 'Motor/Engine number' },
     { key: 'chassis_number', label: 'Chassis number' },
 ]
 const substitutionVehicleFields = [
@@ -570,7 +571,21 @@ onBeforeUnmount(() => request?.abort())
                         <p>Requested renewal: {{ correctionEdits.renewal?.renewal_date || transaction.renewal.renewal_date?.slice(0, 10) }}</p>
                         <p>Requested expiration: {{ correctionEdits.renewal?.new_expiration_date || transaction.renewal.new_expiration_date?.slice(0, 10) }}</p>
                     </section>
-                    <div v-if="transaction.amendment"><h3 class="font-semibold">Amendment</h3><p>{{ transaction.amendment.reason }}</p><p v-for="change in transaction.amendment.changes" :key="change.id">{{ change.field_name }}: {{ change.old_value || 'Not set' }} ? {{ change.new_value }}</p></div>
+                    <section v-if="transaction.amendment" class="space-y-2 rounded-xl border border-brand-100 p-4">
+                        <h3 class="font-semibold text-slate-800">Amendment</h3>
+                        <p v-if="transaction.amendment.reason">{{ transaction.amendment.reason }}</p>
+                        <p v-if="transaction.amendment.owner">Owner: {{ formatOwnerName(transaction.amendment.owner) }}</p>
+                        <p v-if="transaction.amendment.vehicle">Vehicle: {{ amendmentVehicleLabel(transaction.amendment.vehicle) }}</p>
+                        <dl v-if="transaction.amendment.changes.length" class="divide-y divide-brand-100">
+                            <div v-for="change in transaction.amendment.changes" :key="change.id" class="space-y-1 py-2">
+                                <dt class="font-medium">{{ amendmentFieldLabel(change.field_name) }}</dt>
+                                <dd class="grid grid-cols-2 gap-3">
+                                    <div><span class="block text-xs text-slate-600">At filing</span>{{ change.old_value ?? '—' }}</div>
+                                    <div><span class="block text-xs text-slate-600">Proposed</span>{{ change.new_value ?? '—' }}</div>
+                                </dd>
+                            </div>
+                        </dl>
+                    </section>
             </TransactionAttachments>
         </dialog>
         <EditFranchiseSection ref="sectionEditor" @saved="franchiseRecordSaved" />

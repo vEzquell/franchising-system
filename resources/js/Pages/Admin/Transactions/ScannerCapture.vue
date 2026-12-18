@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
-import { X } from 'lucide-vue-next'
+import { Loader2, X } from 'lucide-vue-next'
 import { createScanPdf, scanPaperSizes } from './scan-pdf'
 const open = defineModel('open', { type: Boolean, default: false })
 const props = defineProps({ remaining: { type: Number, default: 10 }, queueError: String, documentName: String })
@@ -220,8 +220,21 @@ onBeforeUnmount(clearScan)
                     <button type="button" class="text-sm text-brand-900 underline" @click="discover">Refresh scanners</button>
                 </fieldset>
                 <p class="mt-3 text-xs text-gray-500">Each accepted scan creates one PDF attachment.</p>
-                <p v-if="scanning" role="status" class="mt-3 text-sm text-brand-700">Scanning... Please wait for the scanner to finish.</p>
-                <div class="mt-4 flex justify-end gap-3"><button type="button" :disabled="scanning" class="rounded-lg border px-4 py-2 text-sm disabled:opacity-50" @click="close">Done</button><button ref="scanButton" type="button" :disabled="scanning || loading || !availableSources.length || !validPageCount || remaining < 1" class="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" @click="scan">{{ scanning ? 'Scanning...' : 'Scan' }}</button></div>
+                <p role="status" class="sr-only">{{ scanning ? 'Scanning in progress' : '' }}</p>
+                <div class="mt-4 flex justify-end gap-3">
+                    <button type="button" :disabled="scanning" class="rounded-lg border px-4 py-2 text-sm disabled:opacity-50" @click="close">Done</button>
+                    <button
+                        ref="scanButton"
+                        type="button"
+                        :disabled="scanning || loading || !availableSources.length || !validPageCount || remaining < 1"
+                        :aria-label="scanning ? 'Scanning' : undefined"
+                        class="inline-flex min-h-9 min-w-32 items-center justify-center rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                        @click="scan"
+                    >
+                        <Loader2 v-if="scanning" aria-hidden="true" class="h-4 w-4 motion-safe:animate-spin" />
+                        <span v-else>Scan</span>
+                    </button>
+                </div>
             </template>
         </dialog>
     </Teleport>

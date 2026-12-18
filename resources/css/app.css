@@ -4,7 +4,7 @@
 @source '../../storage/framework/views/*.php';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    --font-sans: var(--font-poppins, 'Poppins'), ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 
     --color-brand-50: #f1faf2;
@@ -95,11 +95,19 @@
 }
 
 @utility admin-page {
-    @apply min-h-full min-w-0 bg-gradient-to-b from-brand-100/45 via-brand-100/20 to-slate-50/40 p-4 md:p-6 lg:p-8;
+    @apply flex min-h-full min-w-0 flex-col bg-gradient-to-b from-brand-100/45 via-brand-100/20 to-slate-50/40 px-4 py-4 md:px-6 md:py-6 lg:px-8 lg:pt-8;
 }
 
 @utility admin-panel {
     @apply overflow-hidden rounded-2xl border border-brand-300/45 bg-white shadow-sm ring-1 ring-slate-950/[0.02];
+
+    &:has(> .admin-pagination) {
+        @apply flex flex-1 flex-col;
+
+        & > .admin-pagination {
+            @apply mt-auto;
+        }
+    }
 }
 
 @utility admin-panel-header {

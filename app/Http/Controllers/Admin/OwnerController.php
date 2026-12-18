@@ -36,6 +36,16 @@ class OwnerController extends Controller
             ->orderBy('franchise_number')->limit(20)->get(['id', 'franchise_number', 'date_issued', 'expiration_date'])]);
     }
 
+    public function details(Request $request, FranchiseOwner $owner): JsonResponse
+    {
+        $canViewFranchiseDetails = $request->user()->can('view franchise');
+
+        return response()->json([
+            'franchises' => $this->ownerService->currentFranchises($owner, $canViewFranchiseDetails),
+            'can_view_franchise_details' => $canViewFranchiseDetails,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     public function nameMatches(Request $request): JsonResponse
     {
         $names = $request->validate([

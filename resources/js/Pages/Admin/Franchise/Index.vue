@@ -217,7 +217,7 @@ const franchiseView = ref(null)
         <Head title="Franchises" />
 
         <div class="admin-page">
-            <div class="w-full min-w-0 space-y-5">
+            <div class="flex w-full min-w-0 flex-1 flex-col gap-5">
                 <!-- Status Notice Banner -->
                 <div
                     v-if="notice"
@@ -366,7 +366,7 @@ const franchiseView = ref(null)
                                         </p>
                                         <p
                                             v-if="franchise.liner"
-                                            class="mt-1 inline-flex max-w-[16rem] items-center rounded-md bg-slate-100/80 px-2 py-0.5 text-xs font-medium text-slate-600 break-words"
+                                            class="relative mt-1 inline-flex max-w-[16rem] items-center rounded-md bg-slate-100/80 px-2 py-0.5 text-xs font-medium text-slate-600 break-words"
                                         >
                                             <span class="sr-only">Liner </span>{{ franchise.liner.name }}
                                         </p>

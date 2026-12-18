@@ -174,7 +174,8 @@ class FranchiseTransactionService
                 ? $transaction->amendment?->transfer
                 : $this->transferFromFiling($franchise, $transaction);
             if ($transfer !== null) {
-                $ownership = app(OwnerService::class)->transfer($franchise, $transfer);
+                $upcomingOwnership = $franchise->ownerships()->where('pending_transfer_id', $transaction->id)->lockForUpdate()->first();
+                $ownership = app(OwnerService::class)->transfer($franchise, $transfer, $upcomingOwnership);
                 $transaction->attachments()->update(['franchise_ownership_id' => $ownership->id]);
             }
             if ($transaction->substitution) {
@@ -258,6 +259,7 @@ class FranchiseTransactionService
      *     renewal_details?: array{ttfo_number?: ?string, plate_number?: ?string, mv_file_no?: ?string, vehicle_id?: ?string},
      *     substitution_details?: array{previous_vehicle_id?: ?string, make_type: string, plate_number: string, motor_number: string, chassis_number: string, mv_file_no?: ?string, conveyance?: ?string},
      *     transfer_details?: array{first_name: string, last_name: string, middle_name?: ?string, address?: ?string, contact_number?: ?string, liner_id?: ?string, conveyance?: ?string},
+     *     amendment_details?: array{owner_id?: string, owner?: array<string, string>, vehicle_id?: string, vehicle?: array<string, string>},
      *     attachments?: list<array{document_name: string, file: UploadedFile}>
      * }> $filings
      */
@@ -274,10 +276,6 @@ class FranchiseTransactionService
 
                 foreach ($filings as $index => $filing) {
                     $type = $filing['transaction_type'];
-                    if (in_array($type, TransactionType::RENEWAL_FILING_TYPES, true) && ! empty($filing['renewal_details'])) {
-                        $this->completeRenewalDetails($franchise, $filing['renewal_details'], $creator, "filings.{$index}.renewal_details");
-                    }
-
                     $transaction = $franchise->transactions()->create([
                         'filing_group_id' => $filingGroupId,
                         'transaction_type' => $type,
@@ -297,6 +295,16 @@ class FranchiseTransactionService
                         ] : []),
                     ]);
 
+                    if (isset($filing['amendment_details'])) {
+                        $this->recordFiledAmendment($franchise, $transaction, $filing['amendment_details'], "filings.{$index}.amendment_details");
+                    }
+                    if ($transaction->transfer_details !== null) {
+                        $franchise->ownerships()->create(['pending_transfer_id' => $transaction->id]);
+                    }
+                    if (in_array($type, TransactionType::RENEWAL_FILING_TYPES, true) && ! empty($filing['renewal_details'])) {
+                        $this->completeRenewalDetails($franchise, $filing['renewal_details'], $creator, "filings.{$index}.renewal_details");
+                    }
+
                     app(AttachmentService::class)->store($transaction->attachments(), $filing['attachments'] ?? [], 'transaction-attachments/'.$transaction->id, $storedPaths);
                     $this->notifications->notifyReviewers($transaction, $creator, 'New transaction filed');
                 }
@@ -306,6 +314,48 @@ class FranchiseTransactionService
                 Storage::disk('local')->delete($storedPaths);
             }
             throw $exception;
+        }
+    }
+
+    /** @param array{owner_id?: string, owner?: array<string, string>, vehicle_id?: string, vehicle?: array<string, string>} $details */
+    private function recordFiledAmendment(Franchise $franchise, FranchiseTransaction $transaction, array $details, string $field): void
+    {
+        $references = app(RecordReference::class);
+        $owner = null;
+        $vehicle = null;
+
+        if (isset($details['owner_id'])) {
+            $ownerId = $references->validatedId('franchise_owners', $details['owner_id'], "{$field}.owner_id");
+            $owner = $franchise->ownerships()->current()->onTimeline()->where('franchise_owner_id', $ownerId)
+                ->with('owner')->first()?->owner;
+            if ($owner === null) {
+                throw ValidationException::withMessages(["{$field}.owner_id" => 'Select a current owner of this franchise.']);
+            }
+        }
+
+        if (isset($details['vehicle_id'])) {
+            $vehicleId = $references->validatedId('vehicles', $details['vehicle_id'], "{$field}.vehicle_id");
+            $vehicle = $franchise->vehicleAssignments()->current()->where('vehicle_id', $vehicleId)
+                ->with('vehicle')->first()?->vehicle;
+            if ($vehicle === null) {
+                throw ValidationException::withMessages(["{$field}.vehicle_id" => 'Select a vehicle currently assigned to this franchise.']);
+            }
+        }
+
+        $amendment = $transaction->amendment()->create([
+            'amendment_type' => 'change_details',
+            'franchise_owner_id' => $owner?->id,
+            'vehicle_id' => $vehicle?->id,
+        ]);
+
+        foreach (['owner' => $owner, 'vehicle' => $vehicle] as $group => $record) {
+            foreach ($details[$group] ?? [] as $attribute => $value) {
+                $amendment->changes()->create([
+                    'field_name' => "{$group}.{$attribute}",
+                    'old_value' => $record->getRawOriginal($attribute),
+                    'new_value' => $value,
+                ]);
+            }
         }
     }
 
@@ -372,7 +422,9 @@ class FranchiseTransactionService
 
         $owner = app(OwnerService::class)->create($details['new_owner']);
 
-        return $transaction->amendment()->create(['amendment_type' => 'transfer_ownership'])->transfer()->create([
+        $amendment = $transaction->amendment()->first() ?? $transaction->amendment()->create(['amendment_type' => 'transfer_ownership']);
+
+        return $amendment->transfer()->create([
             'previous_owner_id' => $details['previous_owner_id'],
             'new_owner_id' => $owner->id,
             'transfer_date' => today()->toDateString(),

@@ -39,7 +39,10 @@
         Upcoming: { badge: 'bg-amber-50/90 text-amber-800 ring-amber-600/20', dot: 'bg-amber-500' },
     }
 
-    const state = ownership => date(ownership.started_at) > props.today ? 'Upcoming' : ownership.ended_at && date(ownership.ended_at) <= props.today ? 'Previous' : 'Current'
+    function state(ownership) {
+        if (ownership.awaiting_transfer_approval || date(ownership.started_at) > props.today) return 'Upcoming'
+        return ownership.ended_at && date(ownership.ended_at) <= props.today ? 'Previous' : 'Current'
+    }
     function openDocuments(ownership, mode) {
         selectedId.value = ownership.id
         documentsMode.value = mode
@@ -81,7 +84,7 @@
         <Head title="Ownership" />
 
         <div class="admin-page">
-            <div class="w-full min-w-0 space-y-5">
+            <div class="flex w-full min-w-0 flex-1 flex-col gap-5">
                 <div v-if="notice" role="status" class="flex items-center justify-between gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/90 px-4 py-3 text-sm font-medium text-emerald-900 shadow-xs">
                     <div class="flex items-center gap-2.5">
                         <CheckCircle2 aria-hidden="true" class="h-4 w-4 shrink-0 text-emerald-600" />
@@ -166,8 +169,8 @@
                                     <td class="px-5 py-4 font-mono text-xs text-slate-400">{{ ownerships.from + index }}</td>
                                     <td class="px-5 py-4 font-mono font-bold tracking-tight text-slate-900">{{ ownership.franchise?.franchise_number }}</td>
                                     <td class="px-5 py-4 font-medium text-slate-800">{{ fullName(ownership.owner) }}</td>
-                                    <td class="px-5 py-4 text-xs font-medium text-slate-600">{{ date(ownership.started_at) }}</td>
-                                    <td class="px-5 py-4 text-xs font-medium text-slate-600">{{ date(ownership.ended_at) || 'Present' }}</td>
+                                    <td class="px-5 py-4 text-xs font-medium text-slate-600">{{ ownership.awaiting_transfer_approval ? 'On approval' : date(ownership.started_at) }}</td>
+                                    <td class="px-5 py-4 text-xs font-medium text-slate-600">{{ ownership.awaiting_transfer_approval ? '—' : date(ownership.ended_at) || 'Present' }}</td>
                                     <td class="px-5 py-4">
                                         <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset" :class="periodStyles[state(ownership)].badge">
                                             <span class="h-1.5 w-1.5 rounded-full" :class="periodStyles[state(ownership)].dot"></span>
@@ -176,7 +179,7 @@
                                     </td>
                                     <td class="px-5 py-4 text-xs font-medium tabular-nums text-slate-600">{{ ownership.attachments_count }}</td>
                                     <td class="px-5 py-4">
-                                        <div class="flex items-center justify-center gap-1.5">
+                                        <div v-if="!ownership.awaiting_transfer_approval" class="flex items-center justify-center gap-1.5">
                                             <button type="button" title="View attachments" :aria-label="`View attachments for ${fullName(ownership.owner)}`" class="rounded-xl border border-slate-200/80 bg-white p-2 text-slate-600 shadow-2xs transition-colors hover:border-brand-300 hover:bg-brand-100/60 hover:text-brand-900" @click="openDocuments(ownership, 'view')">
                                                 <Eye aria-hidden="true" class="h-4 w-4" />
                                             </button>

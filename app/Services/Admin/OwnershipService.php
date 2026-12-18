@@ -6,6 +6,7 @@ use App\Models\Franchise;
 use App\Models\FranchiseOwnership;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -16,23 +17,39 @@ class OwnershipService
 
     public function paginate(string $search = '', string $period = '', bool $includeTransactionAttachments = false): LengthAwarePaginator
     {
-        $query = FranchiseOwnership::query()->with(['franchise:id,franchise_number', 'owner:id,first_name,middle_name,last_name,suffix'])
-            ->withCount(['attachments' => fn (Builder $query) => $query->when(! $includeTransactionAttachments, fn (Builder $query) => $query->whereNull('franchise_transaction_id'))]);
+        $query = FranchiseOwnership::query()->with(['franchise:id,franchise_number', 'owner:id,first_name,middle_name,last_name,suffix', 'pendingTransfer:id,transfer_details'])
+            ->withCount(['attachments' => fn (Builder $query) => $query->when(! $includeTransactionAttachments, fn (Builder $query) => $query->whereNull('franchise_transaction_id'))])
+            ->where(fn (Builder $query) => $query->whereNull('pending_transfer_id')
+                ->orWhereHas('pendingTransfer', fn (Builder $transfer) => $transfer->whereNotIn('status', ['approved', 'rejected', 'cancelled'])));
         foreach (preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY) as $term) {
-            $query->where(fn (Builder $query) => $query->whereHas('franchise', fn (Builder $query) => $query->where('franchise_number', 'like', '%'.$term.'%'))
-                ->orWhereHas('owner', fn (Builder $query) => $query->where('first_name', 'like', '%'.$term.'%')->orWhere('middle_name', 'like', '%'.$term.'%')->orWhere('last_name', 'like', '%'.$term.'%')->orWhere('suffix', 'like', '%'.$term.'%')));
+            $pattern = '%'.$term.'%';
+            $query->where(fn (Builder $query) => $query->whereHas('franchise', fn (Builder $query) => $query->where('franchise_number', 'like', $pattern))
+                ->orWhereHas('owner', fn (Builder $query) => $query->where('first_name', 'like', $pattern)->orWhere('middle_name', 'like', $pattern)->orWhere('last_name', 'like', $pattern)->orWhere('suffix', 'like', $pattern))
+                ->orWhereHas('pendingTransfer', fn (Builder $query) => $query
+                    ->where('transfer_details->new_owner->first_name', 'like', $pattern)
+                    ->orWhere('transfer_details->new_owner->middle_name', 'like', $pattern)
+                    ->orWhere('transfer_details->new_owner->last_name', 'like', $pattern)));
         }
         if ($period === 'current') {
-            $query->whereDate('started_at', '<=', today())->where(fn (Builder $query) => $query->whereNull('ended_at')->orWhereDate('ended_at', '>', today()));
+            $query->current();
         }
         if ($period === 'previous') {
             $query->whereDate('ended_at', '<=', today());
         }
         if ($period === 'upcoming') {
-            $query->whereDate('started_at', '>', today());
+            $query->where(fn (Builder $query) => $query->whereDate('started_at', '>', today())->orWhereNotNull('pending_transfer_id'));
         }
 
-        return $query->orderByDesc('started_at')->orderByDesc('id')->paginate(10)->withQueryString();
+        return $query->orderByRaw('COALESCE(started_at, DATE(created_at)) DESC')->orderByDesc('id')->paginate(10)->withQueryString()
+            ->through(function (FranchiseOwnership $ownership): array {
+                $data = $ownership->toArray();
+                $data['awaiting_transfer_approval'] = $ownership->pending_transfer_id !== null;
+                if ($data['awaiting_transfer_approval']) {
+                    $data['owner'] = Arr::only($ownership->pendingTransfer?->transfer_details['new_owner'] ?? [], ['first_name', 'middle_name', 'last_name', 'suffix']);
+                }
+
+                return $data;
+            });
     }
 
     public function attach(FranchiseOwnership $ownership, array $uploads): void

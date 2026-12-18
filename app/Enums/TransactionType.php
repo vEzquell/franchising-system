@@ -43,6 +43,14 @@ enum TransactionType: string
         'renewal_subst_amendment',
     ];
 
+    public const array AMENDMENT_FILING_TYPES = [
+        self::Amendment->value,
+        'renewal_amendment',
+        'renewal_subst_amendment',
+        'transfer_amendment',
+        'substitution_amendment',
+    ];
+
     public function workflow(): string
     {
         return $this === self::Sticker ? 'general' : $this->value;

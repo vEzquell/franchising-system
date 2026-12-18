@@ -1,10 +1,11 @@
 <script setup>
     import { inject, onBeforeUnmount, ref, watch } from 'vue'
     import { Head } from '@inertiajs/vue3'
-    import { Users, Search, Plus, Eye, Pencil, Link2, X, ChevronLeft, ChevronRight } from 'lucide-vue-next'
+    import { Users, Search, Plus, Eye, Pencil, Link2, ChevronLeft, ChevronRight } from 'lucide-vue-next'
     import AdminPageHeading from '@/Components/AdminPageHeading.vue'
     import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
     import OwnerForm from './Create.vue'
+    import OwnerDetails from './OwnerDetails.vue'
     import { formatOwnerName as fullName } from '@/lib/formatOwnerName'
     import http from '@/lib/http'
 
@@ -19,8 +20,7 @@
     const selected = ref(null)
     const assignOnly = ref(false)
     function openAssign(owner) { openForm(owner, true) }
-    const viewed = ref(null)
-    const viewDialog = ref(null)
+    const ownerDetails = ref(null)
     let searchTimer
     let listRequest
 
@@ -30,8 +30,7 @@ function openForm(owner = null, assignment = false) {
     formOpen.value = true
 }
 function openView(owner) {
-    viewed.value = owner
-    viewDialog.value.showModal()
+    ownerDetails.value.show(owner)
 }
 function saved(message) {
     notice.value = message
@@ -101,21 +100,6 @@ onBeforeUnmount(() => { clearTimeout(searchTimer); listRequest?.abort() })
             </div>
         </div>
         <OwnerForm v-model:open="formOpen" :owner="selected" :assign-only="assignOnly" with-franchise @saved="saved" />
-        <dialog ref="viewDialog" aria-labelledby="owner-view-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto p-0">
-            <header class="admin-panel-header flex items-center justify-between gap-3">
-                <div class="flex min-w-0 items-center gap-3">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-900"><Users aria-hidden="true" class="h-4 w-4" /></span>
-                    <h2 id="owner-view-title" class="text-lg font-bold tracking-tight text-brand-900">Owner details</h2>
-                </div>
-                <button type="button" aria-label="Close owner details" class="rounded-xl p-2 text-slate-500 hover:bg-brand-50" @click="viewDialog.close()"><X aria-hidden="true" class="h-5 w-5" /></button>
-            </header>
-            <div v-if="viewed" class="p-5 sm:p-6">
-                <dl class="space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm text-slate-800">
-                    <div><dt class="text-xs font-medium text-slate-500">Name</dt><dd class="mt-1 break-words font-semibold">{{ fullName(viewed) }}</dd></div>
-                    <div><dt class="text-xs font-medium text-slate-500">Contact number</dt><dd class="mt-1 break-words">{{ viewed.contact_number || 'Not set' }}</dd></div>
-                    <div><dt class="text-xs font-medium text-slate-500">Address</dt><dd class="mt-1 break-words">{{ viewed.address || 'Not set' }}</dd></div>
-                </dl>
-            </div>
-        </dialog>
+        <OwnerDetails ref="ownerDetails" />
     </AuthenticatedLayout>
 </template>
