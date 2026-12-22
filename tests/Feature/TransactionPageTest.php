@@ -291,9 +291,9 @@ test('the all-types Excel report counts and exports matching filings across batc
         expect($summary)->toMatchArray(['Renewal' => 2, 'Transfer' => 1, 'Renewal & Substitution' => 0, 'Total' => 3]);
         expect(array_key_last($summary))->toBe('Total');
         expect($rows('Renewal'))->toBe([
-            ['No.', 'Name', 'SC No.', 'TTFO No.', 'Plate No.', 'MV File No.', 'Remarks', 'Batch'],
-            [1, '', 'SC-ALL-REPORTS', '00-010', '', '', 'First renewal', 1],
-            [2, '', 'SC-ALL-REPORTS', '00-010', '', '', 'Second renewal', 2],
+            ['No.', 'Name', 'SC No.', 'TTFO No.', 'Plate No.', 'MV File No.', 'Remarks'],
+            [1, '', 'SC-ALL-REPORTS', '00-010', '', '', 'First renewal'],
+            [2, '', 'SC-ALL-REPORTS', '00-010', '', '', 'Second renewal'],
         ]);
         expect($rows('Transfer')[1][6])->toBe('Approved transfer');
         expect($rows('Amendment'))->toHaveCount(1);

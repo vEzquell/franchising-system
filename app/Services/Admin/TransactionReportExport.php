@@ -49,11 +49,9 @@ class TransactionReportExport
             $names = $withSummary ? ['Summary'] : [];
             $usedNames = ['summary' => true, 'history' => true];
             $summary = [];
-            $headings = $withSummary ? [...TransactionReport::HEADINGS, 'Batch'] : TransactionReport::HEADINGS;
-            $widths = $withSummary ? [...self::COLUMN_WIDTHS, 12] : self::COLUMN_WIDTHS;
             foreach ($sheets as $entry) {
                 $names[] = $this->sheetName($entry['label'], $usedNames);
-                $count = $this->worksheet($archive, count($names), $headings, $widths, $entry['rows'], $worksheetPaths);
+                $count = $this->worksheet($archive, count($names), TransactionReport::HEADINGS, self::COLUMN_WIDTHS, $entry['rows'], $worksheetPaths);
                 if ($withSummary) {
                     $summary[] = [$entry['label'], $count];
                 }

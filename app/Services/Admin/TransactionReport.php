@@ -195,13 +195,9 @@ class TransactionReport
             ->join('transaction_batches', 'transaction_batches.id', '=', 'franchise_transactions.transaction_batch_id')
             ->where('transaction_batches.transaction_type', $type)
             ->when($status !== '', fn (Builder $query) => $query->where('franchise_transactions.status', $status))
-            ->addSelect('transaction_batches.number as batch_number')
             ->lazyById(250, 'franchise_transactions.id', 'id');
 
-        $number = 1;
-        foreach ($transactions as $transaction) {
-            yield [$number++, ...array_values($this->row($transaction)), (int) $transaction->batch_number];
-        }
+        return $this->exportRows($transactions);
     }
 
     /** @return array{name: string, sc_number: string, ttfo_number: string, plate_number: string, mv_file_number: string, remarks: string} */
