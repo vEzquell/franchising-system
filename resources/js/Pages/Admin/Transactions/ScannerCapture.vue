@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } fr
 import { Loader2, X } from 'lucide-vue-next'
 import { createScanPdf, scanPaperSizes } from './scan-pdf'
 const open = defineModel('open', { type: Boolean, default: false })
-const props = defineProps({ remaining: { type: Number, default: 10 }, queueError: String, documentName: String })
+const props = defineProps({ remaining: { type: Number, default: 10 }, queueError: String, documentName: String, saveScan: Function })
 const emit = defineEmits(['scanned'])
 const scannerId = useId()
 const dialog = ref(null)
@@ -125,6 +125,12 @@ async function acceptScan() {
         const file = await createScanPdf(scan.pages, scan.paperSize)
         if (!open.value || pendingScan.value !== scan) return
 
+        if (props.saveScan) {
+            await props.saveScan(file)
+            if (pendingScan.value === scan) open.value = false
+            return
+        }
+
         emit('scanned', [file])
         await nextTick()
         if (pendingScan.value === scan && !props.queueError) {
@@ -185,7 +191,7 @@ onBeforeUnmount(clearScan)
                 </div>
                 <div class="flex justify-end gap-3">
                     <button type="button" :disabled="preparing" class="rounded-lg border px-4 py-2 text-sm disabled:opacity-50" @click="retryScan">Retry scan</button>
-                    <button type="button" :disabled="preparing || remaining < 1" class="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" @click="acceptScan">{{ preparing ? 'Preparing PDF...' : 'Use scan' }}</button>
+                    <button type="button" :disabled="preparing || remaining < 1" class="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" @click="acceptScan">{{ preparing ? (saveScan ? 'Saving scan...' : 'Preparing PDF...') : (saveScan ? 'Done' : 'Use scan') }}</button>
                 </div>
             </section>
             <template v-else>

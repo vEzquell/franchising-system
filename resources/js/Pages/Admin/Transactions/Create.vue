@@ -9,7 +9,7 @@
     import FilingAmendment from './FilingAmendment.vue'
     import Field from './Field.vue'
     import DocumentPreview from '../Ownership/DocumentPreview.vue'
-    import { preferredAttachment } from './attachmentPreview'
+    import { orderPreviewAttachments } from './attachmentPreview'
     import { transactionTypes } from './transactionTypes'
 
     const open = defineModel('open', { type: Boolean, default: false })
@@ -51,6 +51,19 @@
     const requiredAttachments = ref([])
     const savedDocuments = ref({})
     const reusedDocuments = ref([])
+    const canSaveDocuments = ref(false)
+    const savingDocument = ref(false)
+    const previewDocuments = computed(() => {
+        const queuedKeys = new Set(files.value.map(item => item.requirementKey))
+        const saved = requiredAttachments.value
+            .filter(({ key }) => savedDocuments.value[key] && !queuedKeys.has(key))
+            .map(({ key }) => ({ ...savedDocuments.value[key], document_key: key }))
+        const queued = files.value.map(item => ({
+            ...item, document_key: item.requirementKey, original_name: item.file.name, mime_type: item.file.type,
+        }))
+
+        return orderPreviewAttachments([...saved, ...queued])
+    })
     const loadingDocuments = ref(false)
     const documentError = ref('')
     let documentsRequest
@@ -111,6 +124,7 @@
         requiredAttachments.value = []
         savedDocuments.value = {}
         reusedDocuments.value = []
+        canSaveDocuments.value = false
 
         if (!open.value || !franchise.value?.id || !selectedTypeValue.value) return
 
@@ -126,6 +140,7 @@
             requiredAttachments.value = data.requirements
             savedDocuments.value = data.saved
             reusedDocuments.value = Object.keys(data.saved)
+            canSaveDocuments.value = data.can_save
         } catch {
             if (!request.signal.aborted) documentError.value = 'Unable to load the required documents and saved scans.'
         } finally {
@@ -140,18 +155,37 @@
         previewPanel.value?.scrollIntoView({ block: 'start' })
     }
 
-    function previewSaved(attachment, reveal = true) {
+    function previewSaved(attachment) {
         preview.value?.show(franchise.value.id, [attachment], attachment)
+        revealPreview()
+    }
+
+    function previewAll(reveal = false) {
+        if (!preview.value || !open.value || !previewDocuments.value.length) return
+
+        preview.value.show(franchise.value.id, previewDocuments.value)
         if (reveal) revealPreview()
     }
 
-    watch([preview, savedDocuments], ([panel, saved]) => {
-        if (!panel || !open.value) return
+    watch([preview, savedDocuments], () => previewAll(), { flush: 'post' })
 
-        const available = requiredAttachments.value.filter(requirement => saved[requirement.key])
-        const first = preferredAttachment(available, requirement => requirement.key)
-        if (first) previewSaved(saved[first.key], false)
-    }, { flush: 'post' })
+    async function saveRequiredDocument(requirement, file) {
+        savingDocument.value = true
+        try {
+            const payload = new FormData()
+            payload.append('type', selectedTypeValue.value)
+            payload.append('document_key', requirement.key)
+            payload.append('file', file)
+            const { data } = await http.post(route('transactions.documents.store', franchise.value.id), payload)
+
+            savedDocuments.value = { ...savedDocuments.value, [requirement.key]: data.document }
+            if (!reusedDocuments.value.includes(requirement.key)) reusedDocuments.value.push(requirement.key)
+        } catch (error) {
+            throw new Error(error.response?.data?.message || 'Unable to save this document. Try again.')
+        } finally {
+            savingDocument.value = false
+        }
+    }
 
     function previewQueued(item) {
         preview.value?.showFile(item.file, item.document_name)
@@ -253,7 +287,7 @@
     })
 
     function close() {
-        if (!saving.value) open.value = false
+        if (!saving.value && !savingDocument.value) open.value = false
     }
 
     async function goToStep(destination) {
@@ -290,7 +324,7 @@
     })
 
     async function submit() {
-        if (saving.value || !selectedType.value) return
+        if (saving.value || savingDocument.value || !selectedType.value) return
         if (step.value === 1 || (step.value === 2 && franchise.value)) {
             await goToStep(step.value + 1)
             return
@@ -429,7 +463,7 @@
                         <h2 id="type-filing-title" class="text-lg font-bold text-brand-900">{{ selectedType.label }} filing</h2>
                         <p class="mt-1 text-sm text-slate-600">{{ franchise?.franchise_number }}</p>
                     </div>
-                    <button type="button" :disabled="saving" aria-label="Close filing" class="rounded-xl p-2 text-slate-500 hover:bg-brand-50" @click="close"><X aria-hidden="true" class="h-5 w-5" /></button>
+                    <button type="button" :disabled="saving || savingDocument" aria-label="Close filing" class="rounded-xl p-2 text-slate-500 hover:bg-brand-50" @click="close"><X aria-hidden="true" class="h-5 w-5" /></button>
                 </header>
                 <div class="grid gap-5 px-5 py-4 sm:px-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:grid-rows-[minmax(0,1fr)]">
                 <div class="min-h-0 min-w-0 lg:overflow-y-auto lg:overscroll-y-contain lg:pr-2 lg:[scrollbar-gutter:stable]">
@@ -492,22 +526,26 @@
                             :max-name-length="191"
                             :max-files="attachmentLimits.files"
                             :max-total-megabytes="attachmentLimits.totalMegabytes"
+                            :save-required-document="canSaveDocuments ? saveRequiredDocument : undefined"
+                            :saving-document="savingDocument"
+                            :can-preview-all="previewDocuments.length > 0"
                             @preview="previewSaved"
+                            @preview-all="previewAll(true)"
                             @preview-file="previewQueued"
                             @removed="preview?.close()"
                         />
                     </fieldset>
                 </div>
                 <aside ref="previewPanel" aria-label="Attachment preview" class="flex min-h-0 min-w-0 flex-col" :class="previewVisible && 'h-[calc(100dvh-4rem)] lg:h-auto'">
-                    <DocumentPreview ref="preview" inline expandable fill-height @visibility-change="previewVisible = $event" />
+                    <DocumentPreview ref="preview" inline expandable fill-height combined-title="All attachments" combined-filename="franchise-attachments.pdf" @visibility-change="previewVisible = $event" />
                     <div v-if="!previewVisible" class="rounded-xl border border-dashed border-brand-200 bg-slate-50 p-6 text-sm text-slate-600">
                         Select a saved or newly scanned document to preview it here.
                     </div>
                 </aside>
                 </div>
                 <footer class="flex shrink-0 flex-wrap justify-end gap-2 border-t border-brand-100 bg-slate-50 px-5 py-4 sm:px-6">
-                    <button type="button" :disabled="saving" class="admin-page-button" @click="goToStep(step - 1)">Back</button>
-                    <button type="submit" :disabled="saving || loadingDocuments || Boolean(documentError) || (needsFilingDetails && !renewalDetails)" class="admin-primary-button">
+                    <button type="button" :disabled="saving || savingDocument" class="admin-page-button" @click="goToStep(step - 1)">Back</button>
+                    <button type="submit" :disabled="saving || savingDocument || loadingDocuments || Boolean(documentError) || (needsFilingDetails && !renewalDetails)" class="admin-primary-button">
                         {{ saving ? 'Saving...' : 'Submit transaction' }}
                     </button>
                 </footer>

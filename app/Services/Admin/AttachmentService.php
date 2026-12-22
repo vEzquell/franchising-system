@@ -26,7 +26,7 @@ class AttachmentService
     }
 
     /** @return array{original_name: string, disk: string, path: string, mime_type: ?string, size: int|false} */
-    private function storeFile(UploadedFile $file, string $directory, array &$storedPaths): array
+    public function storeFile(UploadedFile $file, string $directory, array &$storedPaths): array
     {
         $path = $file->store($directory, 'local');
         if (! $path) {

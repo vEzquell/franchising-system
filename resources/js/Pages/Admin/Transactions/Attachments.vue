@@ -5,7 +5,7 @@
 
     const files = defineModel({ type: Array, default: () => [] })
     const reused = defineModel('reused', { type: Array, default: () => [] })
-    const emit = defineEmits(['preview', 'preview-file', 'removed'])
+    const emit = defineEmits(['preview', 'preview-all', 'preview-file', 'removed'])
     const props = defineProps({
         errors: { type: Object, default: () => ({}) },
         defaultName: { type: String, default: '' },
@@ -17,6 +17,9 @@
         correction: Boolean,
         filing: Boolean,
         saved: { type: Object, default: () => ({}) },
+        saveRequiredDocument: Function,
+        savingDocument: Boolean,
+        canPreviewAll: Boolean,
     })
 
     const name = ref(props.defaultName)
@@ -32,7 +35,14 @@
     const otherFiles = computed(() => indexedFiles.value.filter(({ item }) => !item.requirementKey))
     const queuedSize = computed(() => files.value.reduce((total, item) => total + item.file.size, 0))
     const replacing = computed(() => requiredFiles.value.get(scanRequirement.value?.key))
-    const scanSlots = computed(() => props.maxFiles - files.value.length + (replacing.value ? 1 : 0))
+    const saveRequiredScan = computed(() => props.saveRequiredDocument && scanRequirement.value
+        ? file => props.saveRequiredDocument(scanRequirement.value, file)
+        : undefined)
+    const scanSlots = computed(() => saveRequiredScan.value ? 1 : props.maxFiles - files.value.length + (replacing.value ? 1 : 0))
+
+    function requiredActionsDisabled(requirement) {
+        return props.savingDocument || (!props.saveRequiredDocument && files.value.length >= props.maxFiles && !requiredFiles.value.has(requirement.key))
+    }
     const scanDate = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' })
 
     function metadataValid() {
@@ -81,9 +91,22 @@
         return true
     }
 
-    function addUpload(event, requirement = null) {
-        add(Array.from(event.target.files), requirement)
+    async function addUpload(event, requirement = null) {
+        const selected = Array.from(event.target.files)
         event.target.value = ''
+        if (!selected.length) return
+
+        if (requirement && props.saveRequiredDocument) {
+            formError.value = ''
+            try {
+                await props.saveRequiredDocument(requirement, selected[0])
+            } catch (error) {
+                formError.value = error.message
+            }
+            return
+        }
+
+        add(selected, requirement)
     }
 
     function addScan(selected) {
@@ -98,27 +121,31 @@
 </script>
 <template>
     <div class="mt-4 space-y-4 rounded-lg border border-brand-100 p-4">
-        <section v-if="requirements.length" aria-label="Required documents">
-            <h3 class="font-semibold text-brand-900">{{ correction ? 'Missing documents' : 'Required documents' }}</h3>
-            <ul class="mt-2 divide-y divide-brand-50">
+        <section v-if="requirements.length || (filing && canPreviewAll)" :aria-label="requirements.length ? 'Required documents' : 'Attachment preview actions'">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 v-if="requirements.length" class="font-semibold text-brand-900">{{ correction ? 'Missing documents' : 'Required documents' }}</h3>
+                <button v-if="filing && canPreviewAll" type="button" class="admin-page-button ml-auto text-sm" @click="emit('preview-all')">Preview all attachments</button>
+            </div>
+            <p v-if="savingDocument && !scanOpen" role="status" class="mt-2 text-sm text-slate-600">Saving document...</p>
+            <ul v-if="requirements.length" class="mt-2 divide-y divide-brand-50">
                 <li v-for="requirement in requirements" :key="requirement.key" class="space-y-1 py-2">
                     <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
                         <div class="min-w-0 flex-1 basis-28 text-sm">
                             <p class="break-words font-medium text-slate-800">{{ requirement.label }}</p>
                             <p v-if="requiredFiles.has(requirement.key)" class="break-words text-xs text-emerald-700">{{ filing ? 'New scan queued' : (correction ? requiredFiles.get(requirement.key).item.file.name : 'Scanned') }}</p>
-                            <p v-else-if="filing && saved[requirement.key]?.created_at" class="text-xs text-slate-600">
-                                Saved {{ scanDate.format(new Date(saved[requirement.key].created_at)) }}
+                            <p v-else-if="filing && saved[requirement.key]?.saved_at" class="text-xs text-slate-600">
+                                Saved {{ scanDate.format(new Date(saved[requirement.key].saved_at)) }}
                             </p>
                             <p v-else-if="filing && !saved[requirement.key]" class="text-xs text-slate-600">No saved scan</p>
                             <p v-else-if="correction" class="text-xs text-slate-600">No file attached</p>
                         </div>
                         <div class="ml-auto flex shrink-0 items-center gap-2">
-                            <label v-if="correction || filing" class="admin-page-button h-9 w-24 cursor-pointer justify-center text-sm focus-within:ring-2 focus-within:ring-brand-600">
+                            <label v-if="correction || filing" class="admin-page-button h-9 w-24 cursor-pointer justify-center text-sm focus-within:ring-2 focus-within:ring-brand-600" :class="requiredActionsDisabled(requirement) && 'pointer-events-none opacity-50'">
                                 Upload
                                 <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="sr-only" :aria-label="`Upload ${requirement.label}`"
-                                    :disabled="files.length >= maxFiles && !requiredFiles.has(requirement.key)" @change="addUpload($event, requirement)" />
+                                    :disabled="requiredActionsDisabled(requirement)" @change="addUpload($event, requirement)" />
                             </label>
-                            <button type="button" :disabled="files.length >= maxFiles && !requiredFiles.has(requirement.key)" class="inline-flex h-9 w-24 items-center justify-center gap-1.5 rounded-lg border border-brand-200 text-sm text-brand-900 disabled:opacity-50" :aria-label="`${requiredFiles.has(requirement.key) || saved[requirement.key] ? 'Rescan' : 'Scan'} ${requirement.label}`" @click="scan(requirement)">
+                            <button type="button" :disabled="requiredActionsDisabled(requirement)" class="inline-flex h-9 w-24 items-center justify-center gap-1.5 rounded-lg border border-brand-200 text-sm text-brand-900 disabled:opacity-50" :aria-label="`${requiredFiles.has(requirement.key) || saved[requirement.key] ? 'Rescan' : 'Scan'} ${requirement.label}`" @click="scan(requirement)">
                                 <ScanLine aria-hidden="true" class="h-4 w-4" />
                                 {{ requiredFiles.has(requirement.key) || saved[requirement.key] ? 'Rescan' : 'Scan' }}
                             </button>
@@ -161,6 +188,6 @@
         </section>
         <p v-if="formError && !scanOpen" role="alert" class="text-sm text-red-600">{{ formError }}</p>
         <p v-if="errors.attachments" role="alert" class="text-sm text-red-600">{{ errors.attachments }}</p>
-        <ScannerCapture v-model:open="scanOpen" :remaining="scanSlots" :queue-error="formError" :document-name="scanRequirement?.label" @scanned="addScan" />
+        <ScannerCapture v-model:open="scanOpen" :remaining="scanSlots" :queue-error="formError" :document-name="scanRequirement?.label" :save-scan="saveRequiredScan" @scanned="addScan" />
     </div>
 </template>

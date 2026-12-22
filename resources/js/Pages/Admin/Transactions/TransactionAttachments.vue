@@ -4,7 +4,7 @@ import { Download, Eye, Files, ScanLine } from 'lucide-vue-next'
 import DocumentPreview from '../Ownership/DocumentPreview.vue'
 import ScannerCapture from './ScannerCapture.vue'
 import Attachments from './Attachments.vue'
-import { preferredAttachment } from './attachmentPreview'
+import { orderPreviewAttachments } from './attachmentPreview'
 
 const props = defineProps({
     transactionId: { type: String, required: true },
@@ -37,7 +37,7 @@ function attachmentLabel(attachment) {
 }
 
 function showPreview(attachment = null) {
-    preview.value?.show(props.transactionId, props.attachments, attachment)
+    preview.value?.show(props.transactionId, orderPreviewAttachments(props.attachments), attachment)
 }
 
 function startScan(attachment) {
@@ -62,10 +62,7 @@ function addUpload(event, attachment) {
     event.target.value = ''
 }
 
-onMounted(() => {
-    const first = preferredAttachment(props.attachments, attachment => attachment.document_key)
-    if (first) showPreview(first)
-})
+onMounted(() => showPreview())
 </script>
 
 <template>

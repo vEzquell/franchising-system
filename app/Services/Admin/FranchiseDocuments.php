@@ -9,7 +9,9 @@ use App\Models\FranchiseTransaction;
 use App\Models\User;
 use App\Services\RecordReference;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -64,6 +66,10 @@ class FranchiseDocuments
 
     public function key(Attachment $attachment): ?string
     {
+        if ($attachment->library_document_key !== null) {
+            return $attachment->library_document_key;
+        }
+
         $name = $attachment->document_name;
 
         return filled($name) ? $this->keyForName($name)
@@ -73,9 +79,24 @@ class FranchiseDocuments
     /** @return Collection<string, Attachment> */
     public function saved(Franchise $franchise, User $user, ?string $type = null): Collection
     {
+        if (! $user->can('view franchise')) {
+            return collect();
+        }
+
+        $requiredKeys = array_column($this->requirements($type), 'key');
+        $vehicleSince = array_intersect($requiredKeys, self::VEHICLE_DOCUMENTS) === []
+            ? null : $franchise->vehicleAssignments()->current()->max('started_at');
+        $saved = Attachment::query()->where('library_franchise_id', $franchise->id)
+            ->whereIn('library_document_key', $requiredKeys)->get()
+            ->filter(fn (Attachment $attachment): bool => ($vehicleSince === null
+                || ! in_array($attachment->library_document_key, self::VEHICLE_DOCUMENTS, true)
+                || $attachment->updated_at?->toDateString() >= $vehicleSince)
+                && Storage::disk($attachment->disk)->exists($attachment->path))
+            ->keyBy('library_document_key');
+
         $keys = array_keys(self::STANDARD);
         if ($type !== null) {
-            $keys = array_intersect($keys, array_column($this->requirements($type), 'key'));
+            $keys = array_intersect($keys, $requiredKeys);
             if (in_array($type, TransactionType::TRANSFER_FILING_TYPES, true)) {
                 $keys = array_intersect($keys, ['provisional_authority', 'original_franchise_certificate', ...self::VEHICLE_DOCUMENTS]);
             }
@@ -84,13 +105,11 @@ class FranchiseDocuments
             }
         }
 
-        if ($keys === [] || ! $user->can('view franchise')) {
-            return collect();
+        if ($keys === []) {
+            return $saved;
         }
 
         $ownershipIds = $franchise->ownerships()->current()->onTimeline()->select('id');
-        $vehicleSince = array_intersect($keys, self::VEHICLE_DOCUMENTS) === []
-            ? null : $franchise->vehicleAssignments()->current()->max('started_at');
         $approvedTransactions = $franchise->transactions()->where('status', 'approved')->select('id');
         $attachments = Attachment::query()
             ->where('reuses_saved_file', false)
@@ -105,7 +124,6 @@ class FranchiseDocuments
                 }
             })->latest()->orderByDesc('id')->get();
 
-        $saved = collect();
         foreach ($attachments as $attachment) {
             $key = $this->key($attachment);
             if ($vehicleSince !== null && in_array($key, self::VEHICLE_DOCUMENTS, true)
@@ -120,12 +138,52 @@ class FranchiseDocuments
         return $saved;
     }
 
+    public function saveScan(Franchise $franchise, string $type, string $key, UploadedFile $file, AttachmentService $attachments): Attachment
+    {
+        $requirement = collect($this->requirements($type))->firstWhere('key', $key);
+        if ($requirement === null) {
+            throw ValidationException::withMessages(['document_key' => 'Choose a required document for this transaction type.']);
+        }
+
+        $storedPaths = [];
+        try {
+            [$attachment, $previousFile] = DB::transaction(function () use ($franchise, $key, $file, $requirement, $attachments, &$storedPaths): array {
+                Franchise::query()->lockForUpdate()->findOrFail($franchise->id);
+                $attachment = Attachment::firstOrNew(['library_franchise_id' => $franchise->id, 'library_document_key' => $key]);
+                $previousFile = $attachment->exists ? $attachment->only(['disk', 'path']) : null;
+                $attachment->fill([
+                    ...$attachments->storeFile($file, 'franchise-documents/'.$franchise->id, $storedPaths),
+                    'document_name' => $requirement['label'],
+                    'document_type' => 'PDF',
+                ])->save();
+
+                return [$attachment, $previousFile];
+            });
+        } catch (\Throwable $exception) {
+            if ($storedPaths !== []) {
+                Storage::disk('local')->delete($storedPaths);
+            }
+
+            throw $exception;
+        }
+
+        if ($previousFile !== null && ! Attachment::query()->where($previousFile)->exists()) {
+            try {
+                Storage::disk($previousFile['disk'])->delete($previousFile['path']);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $attachment;
+    }
+
     /** @param list<string> $references @param list<array{document_name: string}> $uploads */
     public function reuse(FranchiseTransaction $transaction, Franchise $franchise, User $user, array $references, array $uploads, string $field): void
     {
         $lookup = app(RecordReference::class);
         $ids = array_map(fn (string $reference): int => $lookup->validatedId('attachments', $reference, $field), $references);
-        $labels = self::STANDARD;
+        $labels = self::STANDARD + self::EXTRA;
         $saved = $this->saved($franchise, $user, $transaction->transaction_type);
         $uploadKeys = array_map(fn (array $upload): ?string => $this->keyForName($upload['document_name']), $uploads);
         $sources = Attachment::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');

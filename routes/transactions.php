@@ -11,6 +11,8 @@ Route::middleware('can:view transactions')->prefix('transactions')->name('transa
     Route::get('/franchises/{franchise}/renewal-details', [FranchiseTransactionController::class, 'renewalDetails'])->name('renewal-details');
     Route::get('/franchises/{franchise}/options', [FranchiseTransactionController::class, 'options'])->name('options');
     Route::get('/franchises/{franchise}/documents', [FranchiseTransactionController::class, 'supportingDocuments'])->name('documents.index');
+    Route::post('/franchises/{franchise}/documents', [FranchiseTransactionController::class, 'saveSupportingDocument'])
+        ->middleware('can:view franchise')->name('documents.store');
     Route::get('/franchises/{franchise}/documents/{attachment}', [FranchiseTransactionController::class, 'downloadSupportingDocument'])->name('documents.download');
     Route::post('/', [FranchiseTransactionController::class, 'storeSelected'])->name('store');
     Route::post('/filings', [FranchiseTransactionController::class, 'file'])->name('file');

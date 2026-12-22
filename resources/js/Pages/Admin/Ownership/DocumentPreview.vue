@@ -64,6 +64,8 @@ async function show(recordId, attachments, attachment = null) {
 
     try {
         const readAttachment = async item => {
+            if (item.file) return item.file.arrayBuffer()
+
             const { data } = await http.get(item.preview_url || route(props.downloadRoute, [recordId, item.id]), {
                 responseType: 'arraybuffer',
                 signal: current.signal,

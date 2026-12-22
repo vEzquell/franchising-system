@@ -13,6 +13,7 @@ use App\Models\FranchiseOwnership;
 use App\Models\FranchiseTransaction;
 use App\Models\Liner;
 use App\Models\Vehicle;
+use App\Services\Admin\AttachmentService;
 use App\Services\Admin\FranchiseDocuments;
 use App\Services\Admin\FranchiseServices;
 use App\Services\Admin\FranchiseTransactionService;
@@ -345,15 +346,36 @@ class FranchiseTransactionController extends Controller
 
         return response()->json([
             'requirements' => $documents->requirements($type),
-            'saved' => $saved->map(fn (Attachment $attachment): array => [
-                ...$this->references->serialize($attachment),
-                'preview_url' => route('transactions.documents.download', [
-                    'franchise' => $this->references->encrypt('franchises', $franchise->id),
-                    'attachment' => $this->references->encrypt('attachments', $attachment->id),
-                    'type' => $type,
-                ]),
-            ]),
+            'saved' => $saved->map(fn (Attachment $attachment): array => $this->supportingDocumentData($franchise, $attachment, $type)),
+            'can_save' => $request->user()->can('view franchise'),
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function saveSupportingDocument(Request $request, Franchise $franchise, FranchiseDocuments $documents, AttachmentService $attachments): JsonResponse
+    {
+        $data = $request->validate([
+            'type' => ['required', 'string', 'max:24'],
+            'document_key' => ['required', 'string', 'max:64'],
+            'file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+        ]);
+
+        $attachment = $documents->saveScan($franchise, $data['type'], $data['document_key'], $data['file'], $attachments);
+
+        return response()->json(['document' => $this->supportingDocumentData($franchise, $attachment, $data['type'])]);
+    }
+
+    /** @return array<string, mixed> */
+    private function supportingDocumentData(Franchise $franchise, Attachment $attachment, ?string $type): array
+    {
+        return [
+            ...$this->references->serialize($attachment),
+            'saved_at' => $attachment->library_franchise_id !== null ? $attachment->updated_at : $attachment->created_at,
+            'preview_url' => route('transactions.documents.download', [
+                'franchise' => $this->references->encrypt('franchises', $franchise->id),
+                'attachment' => $this->references->encrypt('attachments', $attachment->id),
+                'type' => $type,
+            ]),
+        ];
     }
 
     public function downloadSupportingDocument(Request $request, Franchise $franchise, Attachment $attachment, FranchiseDocuments $documents): StreamedResponse

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Attachment;
 use App\Models\Franchise;
 use App\Models\FranchiseOwner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -91,4 +92,57 @@ test('franchise scan reuse respects the franchise boundary and retains files use
     $this->assertModelMissing($ownershipSource);
     Storage::disk('local')->assertExists('old/barangay.pdf');
     $this->get(protectedRecordRoute('transactions.attachments.download', [$filing, $filing->attachments()->sole()]))->assertOk();
+});
+
+test('required scans save before filing and rescan replaces the current copy while keeping files already used by a filing', function () {
+    $url = protectedRecordRoute('transactions.documents.store', $this->franchise);
+    $library = protectedRecordRoute('transactions.documents.index', $this->franchise).'?type=renewal';
+    $document = ['type' => 'renewal', 'document_key' => 'provisional_authority'];
+    $this->actingAs($this->staff)->postJson($url, [
+        ...$document, 'file' => UploadedFile::fake()->create('first.pdf', 1, 'application/pdf'),
+    ])->assertOk()->assertJsonPath('document.document_name', 'Provisional Authority');
+    $this->assertDatabaseCount('franchise_transactions', 1);
+    $current = Attachment::where('library_franchise_id', $this->franchise->id)->sole();
+    $firstPath = $current->path;
+    $this->getJson($library)->assertOk()->assertJsonPath('saved.provisional_authority.original_name', 'first.pdf');
+
+    $this->postJson($url, [
+        ...$document, 'file' => UploadedFile::fake()->create('replacement.pdf', 1, 'application/pdf'),
+    ])->assertOk();
+    $this->assertDatabaseCount('franchise_transactions', 1);
+    $this->assertDatabaseCount('attachments', 2);
+    $saved = $this->getJson($library)->assertOk()->assertJsonPath('saved.provisional_authority.original_name', 'replacement.pdf')->json('saved.provisional_authority');
+    $replacementPath = $current->fresh()->path;
+    Storage::disk('local')->assertMissing($firstPath)->assertExists($replacementPath);
+    $this->get($saved['preview_url'])->assertOk();
+
+    $this->postJson(route('transactions.file'), [
+        'franchise_id' => recordReference($this->franchise),
+        'filings' => [['transaction_type' => 'renewal', 'reused_attachments' => [$saved['id']]]],
+    ])->assertCreated();
+    $filing = $this->franchise->transactions()->where('status', 'pending')->sole();
+    $filedAttachment = $filing->attachments()->sole();
+    expect($filedAttachment->path)->toBe($replacementPath);
+
+    $this->postJson($url, [
+        ...$document, 'file' => UploadedFile::fake()->create('latest.pdf', 1, 'application/pdf'),
+    ])->assertOk();
+    $this->assertDatabaseCount('franchise_transactions', 2);
+    $this->assertDatabaseCount('attachments', 3);
+    $this->getJson($library)->assertOk()->assertJsonPath('saved.provisional_authority.original_name', 'latest.pdf');
+    $this->get(protectedRecordRoute('transactions.attachments.download', [$filing, $filedAttachment]))->assertOk();
+    Storage::disk('local')->assertExists([$replacementPath, $current->fresh()->path]);
+});
+
+test('saving a franchise scan checks permissions, document type and file before changing the library', function () {
+    $url = protectedRecordRoute('transactions.documents.store', $this->franchise);
+    $data = ['type' => 'sticker', 'document_key' => 'lto_or_cr', 'file' => UploadedFile::fake()->create('scan.pdf', 1, 'application/pdf')];
+    $this->staff->revokePermissionTo('view franchise');
+    $this->actingAs($this->staff)->postJson($url, $data)->assertForbidden();
+    $this->staff->givePermissionTo('view franchise');
+    $this->postJson($url, [...$data, 'document_key' => 'provisional_authority'])->assertUnprocessable()->assertJsonValidationErrors('document_key');
+    $this->postJson($url, [...$data, 'file' => UploadedFile::fake()->create('scan.txt', 1, 'text/plain')])->assertUnprocessable()->assertJsonValidationErrors('file');
+
+    $this->assertDatabaseCount('attachments', 1);
+    expect(Storage::disk('local')->allFiles())->toBe(['old/lto.pdf']);
 });
