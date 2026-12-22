@@ -1,6 +1,6 @@
 <script setup>
 import { inject, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
-import { Download, Maximize2, X } from 'lucide-vue-next'
+import { Download, Loader2, Maximize2, X } from 'lucide-vue-next'
 import http from '@/lib/http'
 
 const props = defineProps({
@@ -22,6 +22,7 @@ const active = ref(false)
 watch(active, value => emit('visibility-change', value))
 const url = ref('')
 const errorMessage = ref('')
+const loadingMessage = ref('')
 const title = ref('')
 const filename = ref('')
 const mimeType = ref('')
@@ -56,6 +57,7 @@ async function show(recordId, attachments, attachment = null) {
     const current = new AbortController()
     request = current
     errorMessage.value = ''
+    loadingMessage.value = 'Loading attachment preview…'
     title.value = attachment ? attachment.document_name || attachment.original_name : props.combinedTitle
     filename.value = attachment ? attachment.original_name : props.combinedFilename
     mimeType.value = attachment ? attachment.mime_type : 'application/pdf'
@@ -63,12 +65,18 @@ async function show(recordId, attachments, attachment = null) {
     if (!props.inline) dialog.value.showModal()
 
     try {
+        let filesStarted = 0
         const readAttachment = async item => {
+            if (!attachment && attachments.length > 1) {
+                loadingMessage.value = `Loading attachment ${++filesStarted} of ${attachments.length}…`
+            }
+
             if (item.file) return item.file.arrayBuffer()
 
             const { data } = await http.get(item.preview_url || route(props.downloadRoute, [recordId, item.id]), {
                 responseType: 'arraybuffer',
                 signal: current.signal,
+                timeout: 30000,
             })
             return data
         }
@@ -78,6 +86,8 @@ async function show(recordId, attachments, attachment = null) {
         let document
         if (attachment) {
             document = new Blob([await readAttachment(attachment)], { type: attachment.mime_type })
+        } else if (attachments.length === 1 && attachments[0].mime_type === 'application/pdf') {
+            document = new Blob([await readAttachment(attachments[0])], { type: 'application/pdf' })
         } else {
             const { combineOwnershipDocuments } = await import('./documents-pdf')
             document = await combineOwnershipDocuments(attachments, readAttachment, current.signal)
@@ -135,7 +145,9 @@ onBeforeUnmount(close)
                 <img v-else :src="url" :alt="title" class="mx-auto max-w-full object-contain" :class="inline ? 'max-h-[60dvh]' : 'max-h-[70dvh]'" />
             </template>
             <p v-else-if="errorMessage" role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ errorMessage }}</p>
-            <p v-else role="status" class="rounded-lg bg-brand-50 p-3 text-sm text-gray-600">Preparing preview...</p>
+            <p v-else role="status" class="flex items-center gap-2 rounded-lg bg-brand-50 p-3 text-sm text-brand-900">
+                <Loader2 aria-hidden="true" class="size-4 shrink-0 motion-safe:animate-spin" /> {{ loadingMessage }}
+            </p>
         </component>
     </Teleport>
     <Teleport v-if="expandable" to="body">

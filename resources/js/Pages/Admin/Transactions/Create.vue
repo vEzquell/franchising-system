@@ -1,6 +1,6 @@
 <script setup>
     import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-    import { X } from 'lucide-vue-next'
+    import { Loader2, X } from 'lucide-vue-next'
     import http from '@/lib/http'
     import FranchiseSelect from './FranchiseSelect.vue'
     import ReportFields from './ReportFields.vue'
@@ -135,14 +135,35 @@
             const { data } = await http.get(route('transactions.documents.index', franchise.value.id), {
                 params: { type: selectedTypeValue.value },
                 signal: request.signal,
+                timeout: 30000,
             })
             if (request.signal.aborted) return
+            if (!Array.isArray(data?.requirements) || !data.saved || typeof data.saved !== 'object') {
+                documentError.value = 'The server returned an unreadable document list.'
+                return
+            }
+
             requiredAttachments.value = data.requirements
             savedDocuments.value = data.saved
             reusedDocuments.value = Object.keys(data.saved)
             canSaveDocuments.value = data.can_save
-        } catch {
-            if (!request.signal.aborted) documentError.value = 'Unable to load the required documents and saved scans.'
+        } catch (error) {
+            if (request.signal.aborted) return
+
+            const status = error.response?.status
+            if (status === 401 || status === 419) {
+                documentError.value = 'Your session expired. Sign in again to load the documents.'
+            } else if (status === 403) {
+                documentError.value = 'Your account does not have permission to load these documents.'
+            } else if (status === 404) {
+                documentError.value = 'The saved-document list was not found for this franchise. Refresh the page and try again.'
+            } else if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+                documentError.value = 'Loading the documents timed out.'
+            } else {
+                documentError.value = status
+                    ? `The server could not load the required documents and saved scans (HTTP ${status}).`
+                    : 'Could not reach the server to load the required documents and saved scans.'
+            }
         } finally {
             if (!request.signal.aborted) loadingDocuments.value = false
         }
@@ -508,8 +529,10 @@
                             </div>
                         </fieldset>
                         <ReportFields v-model="reportFields[selectedType.value]" prefix="filing-report" :errors="activeFieldErrors" />
-                        <p v-if="loadingDocuments" role="status" class="text-sm text-slate-600">Loading documents…</p>
-                        <p v-else-if="documentError" role="alert" class="text-sm text-red-700">
+                        <p v-if="loadingDocuments" role="status" class="flex items-center gap-2 rounded-lg border border-brand-100 bg-brand-50 p-3 text-sm text-brand-900">
+                            <Loader2 aria-hidden="true" class="size-4 shrink-0 motion-safe:animate-spin" /> Loading required documents and saved scans…
+                        </p>
+                        <p v-else-if="documentError" role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-700">
                             {{ documentError }} <button type="button" class="font-semibold underline" @click="loadDocuments">Retry</button>
                         </p>
                         <p v-if="activeFieldErrors.reused_attachments" role="alert" class="text-sm text-red-700">
@@ -538,8 +561,10 @@
                 </div>
                 <aside ref="previewPanel" aria-label="Attachment preview" class="flex min-h-0 min-w-0 flex-col" :class="previewVisible && 'h-[calc(100dvh-4rem)] lg:h-auto'">
                     <DocumentPreview ref="preview" inline expandable fill-height combined-title="All attachments" combined-filename="franchise-attachments.pdf" @visibility-change="previewVisible = $event" />
-                    <div v-if="!previewVisible" class="rounded-xl border border-dashed border-brand-200 bg-slate-50 p-6 text-sm text-slate-600">
-                        Select a saved or newly scanned document to preview it here.
+                    <div v-if="!previewVisible" :aria-busy="loadingDocuments" class="rounded-xl border border-dashed border-brand-200 bg-slate-50 p-6 text-sm text-slate-600">
+                        <span v-if="loadingDocuments">The preview will open when the saved scans have loaded.</span>
+                        <span v-else-if="documentError">Preview unavailable. Retry loading the document list.</span>
+                        <span v-else>Select a saved or newly scanned document to preview it here.</span>
                     </div>
                 </aside>
                 </div>
