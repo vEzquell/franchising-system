@@ -1,0 +1,94 @@
+<?php
+
+use App\Models\Franchise;
+use App\Models\FranchiseOwner;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Permission;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    Storage::fake('local');
+    $this->staff = transactionReviewer();
+    $this->staff->givePermissionTo(Permission::findOrCreate('view franchise', 'web'));
+    $this->franchise = Franchise::create(['franchise_number' => 'SC-DOCS']);
+    $this->previous = $this->franchise->transactions()->create(['transaction_type' => 'renewal', 'status' => 'approved', 'date_filed' => today()]);
+    $this->scan = [
+        'document_type' => 'PDF', 'original_name' => 'file.pdf',
+        'disk' => 'local', 'path' => 'old/lto.pdf', 'mime_type' => 'application/pdf', 'size' => 4,
+    ];
+    Storage::disk('local')->put('old/lto.pdf', '%PDF');
+    $this->source = $this->previous->attachments()->create([...$this->scan, 'document_name' => 'LTO OR CR Authorization']);
+});
+
+test('a filing lists its own required documents and reuses saved scans without uploading another copy', function () {
+    $this->previous->attachments()->create([...$this->scan, 'document_name' => 'Medical Certificate']);
+    $url = protectedRecordRoute('transactions.documents.index', $this->franchise);
+    $response = $this->actingAs($this->staff)->getJson($url.'?type=sticker')->assertOk()
+        ->assertJsonPath('requirements.0.key', 'lto_or_cr')
+        ->assertJsonMissingPath('saved.medical_certificate')
+        ->assertJsonMissingPath('saved.lto_or_cr.path');
+    $saved = $response->json('saved.lto_or_cr');
+    $this->get($saved['preview_url'])->assertOk();
+    $this->getJson($url)->assertOk()->assertJsonCount(13, 'requirements')
+        ->assertJsonPath('saved.medical_certificate.document_name', 'Medical Certificate');
+    $this->getJson($url.'?type=substitution')->assertOk()
+        ->assertJsonFragment(['label' => 'Affidavit of Undertaking'])
+        ->assertJsonMissingPath('saved.lto_or_cr');
+
+    $this->postJson(route('transactions.file'), [
+        'franchise_id' => recordReference($this->franchise),
+        'filings' => [['transaction_type' => 'sticker', 'reused_attachments' => [$saved['id']]]],
+    ])->assertCreated();
+
+    $filing = $this->franchise->transactions()->where('transaction_type', 'sticker')->sole();
+    expect($filing->attachments()->sole()->path)->toBe($this->source->path)
+        ->and(Storage::disk('local')->allFiles())->toBe(['old/lto.pdf']);
+    $this->getJson(protectedRecordRoute('transactions.show', $filing))->assertOk()
+        ->assertJsonPath('transaction.attachments.0.reuses_saved_file', true)
+        ->assertJsonPath('transaction.attachments.0.document_key', 'lto_or_cr');
+});
+
+test('a new scan and an optional document can be filed while an older scan stays intact', function () {
+    $this->actingAs($this->staff)->post(route('transactions.file'), [
+        'franchise_id' => recordReference($this->franchise),
+        'filings' => [[
+            'transaction_type' => 'renewal',
+            'attachments' => [
+                ['document_name' => 'LTO OR/CR', 'file' => UploadedFile::fake()->create('new.pdf', 1, 'application/pdf')],
+                ['document_name' => 'Affidavit of Undertaking', 'file' => UploadedFile::fake()->create('affidavit.pdf', 1, 'application/pdf')],
+            ],
+        ]],
+    ], ['Accept' => 'application/json'])->assertCreated();
+    $filing = $this->franchise->transactions()->where('status', 'pending')->sole();
+    expect($filing->attachments()->pluck('document_name')->all())->toBe(['LTO OR/CR', 'Affidavit of Undertaking'])
+        ->and($filing->attachments()->first()->path)->not->toBe('old/lto.pdf')
+        ->and($this->source->fresh()->document_name)->toBe('LTO OR CR Authorization');
+    Storage::disk('local')->assertExists('old/lto.pdf');
+});
+
+test('franchise scan reuse respects the franchise boundary and retains files used by another filing', function () {
+    $owner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Reyes']);
+    $ownership = $this->franchise->ownerships()->create(['franchise_owner_id' => $owner->id, 'started_at' => today()]);
+    $ownershipSource = $ownership->attachments()->create([...$this->scan, 'document_name' => 'Barangay Certificate', 'path' => 'old/barangay.pdf']);
+    Storage::disk('local')->put('old/barangay.pdf', '%PDF');
+    $other = Franchise::create(['franchise_number' => 'SC-OTHER-DOCS']);
+    $library = protectedRecordRoute('transactions.documents.index', $this->franchise);
+
+    $this->actingAs($this->staff)->getJson($library)->assertOk()->assertJsonMissingPath('saved.brgy_certificate');
+    $this->staff->givePermissionTo(Permission::findOrCreate('view ownerships', 'web'));
+    $saved = $this->getJson($library.'?type=renewal')->assertOk()->json('saved.brgy_certificate');
+    $this->get(protectedRecordRoute('transactions.documents.download', [$other, $ownershipSource]))->assertNotFound();
+    $payload = ['filings' => [['transaction_type' => 'renewal', 'reused_attachments' => [$saved['id']]]]];
+    $this->postJson(route('transactions.file'), $payload + ['franchise_id' => recordReference($other)])
+        ->assertUnprocessable()->assertJsonValidationErrors('filings.0.reused_attachments');
+    $this->postJson(route('transactions.file'), $payload + ['franchise_id' => recordReference($this->franchise)])->assertCreated();
+
+    $filing = $this->franchise->transactions()->where('status', 'pending')->sole();
+    $this->deleteJson(protectedRecordRoute('ownerships.attachments.destroy', [$ownership, $ownershipSource]))->assertNoContent();
+    $this->assertModelMissing($ownershipSource);
+    Storage::disk('local')->assertExists('old/barangay.pdf');
+    $this->get(protectedRecordRoute('transactions.attachments.download', [$filing, $filing->attachments()->sole()]))->assertOk();
+});

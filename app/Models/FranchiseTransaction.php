@@ -32,7 +32,7 @@ class FranchiseTransaction extends Model
         'transfer_details',
     ];
 
-    protected $hidden = ['filing_group_id', 'transaction_batch_id', 'filing_vehicle_id', 'substitution_details', 'transfer_details'];
+    protected $hidden = ['filing_group_id', 'transaction_batch_id', 'filing_vehicle_id', 'substitution_details', 'transfer_details', 'certificate_details'];
 
     protected function casts(): array
     {
@@ -45,6 +45,7 @@ class FranchiseTransaction extends Model
             'second_approved_at' => 'datetime',
             'endorsed_at' => 'datetime',
             'approval_details' => 'array',
+            'certificate_details' => 'array',
             'created_by' => 'integer',
             'requirements_only' => 'boolean',
             'substitution_details' => 'array',
@@ -131,6 +132,11 @@ class FranchiseTransaction extends Model
     {
         return $this->transaction_type === TransactionType::Sticker->value
             || strcasecmp($this->transaction_type_name, TransactionType::Sticker->label()) === 0;
+    }
+
+    public function canIssueCertificate(): bool
+    {
+        return $this->franchise_id !== null && in_array($this->status, ['endorsed', 'approved'], true);
     }
 
     public function creator(): BelongsTo

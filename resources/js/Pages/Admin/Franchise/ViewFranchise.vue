@@ -22,6 +22,7 @@ import { formatOwnerName } from '@/lib/formatOwnerName'
 import http from '@/lib/http'
 import EditFranchiseSection from './EditFranchiseSection.vue'
 import OwnerDocuments from './OwnerDocuments.vue'
+import SupportingDocuments from './SupportingDocuments.vue'
 
 const emit = defineEmits(['owner-updated'])
 const route = inject('route')
@@ -334,6 +335,7 @@ onBeforeUnmount(() => {
                                         {{ vehicle.plate_number }}
                                     </span>
                                     <button
+                                        v-if="details.can_edit_franchise"
                                         type="button"
                                         aria-label="Edit current vehicle"
                                         class="inline-flex items-center gap-1.5 rounded-lg border border-brand-100 bg-brand-50 px-2.5 py-1.5 text-xs font-semibold text-brand-900 hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-600"
@@ -371,6 +373,8 @@ onBeforeUnmount(() => {
                     <p v-else class="mt-4 text-sm text-slate-500">No vehicle assigned.</p>
                 </section>
             </div>
+
+            <SupportingDocuments v-if="details.can_view_supporting_documents" :key="selected.transaction_reference" :franchise-reference="selected.transaction_reference" />
 
             <!-- Ownership Documents & History -->
             <template v-if="details.can_view_ownerships">

@@ -15,8 +15,15 @@ Route::middleware('auth')->group(function () {
         ->middleware(['auth', 'can:view transactions', 'can:view franchise'])
         ->name('transactions.pa');
 
+    Route::prefix('transactions/{transaction}/franchise-certificate')->name('transactions.certificate.')
+        ->middleware(['can:view transactions', 'can:process transactions', 'can:view franchise', 'can:view owners'])
+        ->group(function () {
+            Route::get('/details', [FranchiseCertificate::class, 'details'])->name('details');
+            Route::patch('/details', [FranchiseCertificate::class, 'update'])->name('update');
+            Route::get('/', [FranchiseCertificate::class, 'franchise'])->name('preview');
+        });
+
 });
 
 Route::get('/blankPA', [BlankPA::class, 'generatepa']);
 Route::get('/stickerForm', [stickerForm::class, 'generateSF'])->name('view.stickerform');
-Route::get('/franchise-certificate', [FranchiseCertificate::class, 'franchise'])->name('view.franchiseCertificate');

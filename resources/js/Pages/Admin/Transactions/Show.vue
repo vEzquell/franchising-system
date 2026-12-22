@@ -20,9 +20,11 @@ const nextStatuses = ref([])
 const canApprove = ref(false)
 const approvalDialog = ref(null)
 const approvalDetails = ref({})
+const certificateApprovalDefaults = ref({})
 const approvalErrors = ref({})
 const approvalError = ref('')
 const releasesSticker = ref(false)
+const documentRequirements = ref([])
 const selectedStatus = ref('')
 const saving = ref(false)
 const statusError = ref('')
@@ -181,7 +183,9 @@ async function load() {
             transaction.value = data.transaction
             nextStatuses.value = data.next_statuses
             canApprove.value = data.can_approve
+            certificateApprovalDefaults.value = data.certificate_approval_defaults
             releasesSticker.value = data.releases_sticker
+            documentRequirements.value = data.document_requirements
             reviewRestriction.value = data.review_restriction
             canEditReportFields.value = data.can_edit_report_fields
             correction.value = data.correction
@@ -289,6 +293,7 @@ function openApproval() {
     approvalDetails.value = {
         date_issued: transaction.value.certificate_issue_date ?? transaction.value.renewal?.renewal_date?.slice(0, 10) ?? '',
         expiration_date: transaction.value.renewal?.new_expiration_date?.slice(0, 10) ?? '',
+        ...certificateApprovalDefaults.value,
     }
     approvalErrors.value = {}
     approvalError.value = ''
@@ -370,7 +375,7 @@ onBeforeUnmount(() => request?.abort())
             <p v-if="loading" role="status" class="px-5 py-3 text-sm text-slate-600">Loading...</p><p v-if="errorMessage" role="alert" class="px-5 py-3 text-sm text-red-600">{{ errorMessage }} <button type="button" class="underline" @click="load">Retry</button></p>
             <TransactionAttachments v-if="open && transaction" :key="`${transactionId}:${correction?.open ?? false}`"
                 v-model:flagged="flagged" v-model:replacements="replacements" v-model:additions="additions" :transaction-id="transactionId" :attachments="transaction.attachments"
-                :transaction-type="transaction.transaction_type" :addition-limits="additionLimits" :addition-errors="additionErrors"
+                :requirements="documentRequirements" :addition-limits="additionLimits" :addition-errors="additionErrors"
                 :selecting-corrections="selectedStatus === 'rejected'" :flagged-attachments="openFlags" :can-resubmit="canResubmit" :saving="saving">
                     <section class="space-y-2 rounded-xl border border-brand-100 p-4">
                         <div class="flex items-center justify-between gap-3">

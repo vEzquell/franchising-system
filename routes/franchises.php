@@ -18,9 +18,9 @@ Route::patch('/franchise/{franchise}/details', [FranchiseController::class, 'upd
 Route::get('/franchise/{franchise}/details/ownerships', [FranchiseController::class, 'previousOwnerships'])
     ->middleware(['can:view franchise', 'can:view ownerships'])->name('franchise.details.ownerships');
 Route::patch('/franchise/{franchise}/details/owners/{ownership}', [OwnerController::class, 'updateCurrent'])
-    ->middleware(['can:view franchise', 'can:view owners'])->whereNumber('ownership')->name('franchise.details.owner.update');
+    ->middleware(['can:view franchise', 'can:edit franchise', 'can:view owners'])->whereNumber('ownership')->name('franchise.details.owner.update');
 Route::patch('/franchise/{franchise}/details/vehicles/{vehicle}', [VehicleAssignmentController::class, 'updateCurrent'])
-    ->middleware('can:view franchise')->whereNumber('vehicle')->name('franchise.details.vehicle.update');
+    ->middleware(['can:view franchise', 'can:edit franchise'])->whereNumber('vehicle')->name('franchise.details.vehicle.update');
 Route::get('/franchise/{franchise}/transactions/options', [FranchiseTransactionController::class, 'options'])
     ->middleware('can:view franchise')->name('franchise.transactions.options');
 Route::post('/franchise/{franchise}/transactions', [FranchiseTransactionController::class, 'store'])

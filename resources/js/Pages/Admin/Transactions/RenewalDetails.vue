@@ -92,7 +92,7 @@ function editVehicle(vehicle) {
             <div v-for="ownership in details.current_ownerships" :key="ownership.id" class="space-y-2">
                 <div class="flex items-center justify-between gap-3">
                     <h4 class="font-semibold text-slate-800">Current owner</h4>
-                    <button type="button" :class="editButtonClass" :disabled="disabled" :aria-label="`Edit owner ${ownerName(ownership.owner)}`" @click="sectionEditor.show('owner', ownership, franchiseReference)">
+                    <button v-if="details.can_edit_franchise" type="button" :class="editButtonClass" :disabled="disabled" :aria-label="`Edit owner ${ownerName(ownership.owner)}`" @click="sectionEditor.show('owner', ownership, franchiseReference)">
                         <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
                     </button>
                 </div>
@@ -127,7 +127,7 @@ function editVehicle(vehicle) {
             <div v-for="vehicle in details.vehicles" :key="vehicle.id" class="space-y-2">
                 <div class="flex items-center justify-between gap-3">
                     <h4 class="font-semibold text-slate-800">Current vehicle</h4>
-                    <button v-if="vehicle.edit_id" type="button" :class="editButtonClass" :disabled="disabled" :aria-label="`Edit vehicle ${vehicle.plate_number || vehicle.make_type}`" @click="editVehicle(vehicle)">
+                    <button v-if="details.can_edit_franchise && vehicle.edit_id" type="button" :class="editButtonClass" :disabled="disabled" :aria-label="`Edit vehicle ${vehicle.plate_number || vehicle.make_type}`" @click="editVehicle(vehicle)">
                         <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
                     </button>
                 </div>

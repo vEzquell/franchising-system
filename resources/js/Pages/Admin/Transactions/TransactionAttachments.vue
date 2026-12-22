@@ -4,12 +4,11 @@ import { Download, Eye, Files, ScanLine } from 'lucide-vue-next'
 import DocumentPreview from '../Ownership/DocumentPreview.vue'
 import ScannerCapture from './ScannerCapture.vue'
 import Attachments from './Attachments.vue'
-import { attachmentRequirementsFor } from './transactionTypes'
 
 const props = defineProps({
     transactionId: { type: String, required: true },
     attachments: { type: Array, required: true },
-    transactionType: String,
+    requirements: { type: Array, default: () => [] },
     additionLimits: Object,
     additionErrors: Object,
     flaggedAttachments: { type: Array, default: () => [] },
@@ -26,12 +25,9 @@ const scanError = ref('')
 const route = inject('route')
 const preview = ref(null)
 const downloadRoute = 'transactions.attachments.download'
-const documentKey = value => (value ?? '').toLowerCase().replace(/\.(pdf|jpe?g|png)$/, '').replace(/[^a-z0-9]/g, '')
 const missingRequirements = computed(() => {
-    const attached = new Set(props.attachments.flatMap(attachment => attachment.document_name
-        ? [documentKey(attachment.document_name)]
-        : [documentKey(attachment.document_type), documentKey(attachment.original_name)]))
-    return attachmentRequirementsFor(props.transactionType).filter(requirement => !attached.has(documentKey(requirement.key)))
+    const attached = new Set(props.attachments.map(attachment => attachment.document_key))
+    return props.requirements.filter(requirement => !attached.has(requirement.key))
 })
 
 function attachmentLabel(attachment) {
@@ -88,6 +84,7 @@ onMounted(() => showPreview())
                                 <span>{{ attachmentLabel(attachment) }}<span class="sr-only"> needs rescanning</span></span>
                             </label>
                             <p v-else class="break-words font-medium text-slate-800">{{ attachmentLabel(attachment) }}</p>
+                            <p v-if="attachment.reuses_saved_file" class="mt-0.5 text-xs text-slate-600">Reused saved scan</p>
                             <p v-if="flaggedAttachments.includes(attachment.id)" class="mt-0.5 text-xs font-semibold text-red-800">Rescan requested</p>
                         </div>
                         <div class="flex shrink-0 items-center gap-2">

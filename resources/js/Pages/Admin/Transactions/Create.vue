@@ -8,7 +8,8 @@
     import RenewalDetails from './RenewalDetails.vue'
     import FilingAmendment from './FilingAmendment.vue'
     import Field from './Field.vue'
-    import { attachmentRequirementsFor, transactionTypes } from './transactionTypes'
+    import DocumentPreview from '../Ownership/DocumentPreview.vue'
+    import { transactionTypes } from './transactionTypes'
 
     const open = defineModel('open', { type: Boolean, default: false })
     const props = defineProps({
@@ -43,6 +44,15 @@
     const selectedTypeValue = ref('')
     const selectedType = computed(() => transactionTypes.find(type => type.value === selectedTypeValue.value))
     const files = ref([])
+    const preview = ref(null)
+    const previewPanel = ref(null)
+    const previewVisible = ref(false)
+    const requiredAttachments = ref([])
+    const savedDocuments = ref({})
+    const reusedDocuments = ref([])
+    const loadingDocuments = ref(false)
+    const documentError = ref('')
+    let documentsRequest
     const reportFields = ref({})
     const renewalDetails = ref(null)
     const renewalFields = ref({})
@@ -92,7 +102,49 @@
     const stepLabels = ['Transaction type', 'Franchise']
     const typeError = computed(() => errors.value['filings.0.transaction_type'] ?? errors.value['filings.0'])
 
-    const requiredAttachments = computed(() => attachmentRequirementsFor(selectedTypeValue.value))
+    async function loadDocuments() {
+        documentsRequest?.abort()
+        preview.value?.close()
+        loadingDocuments.value = false
+        documentError.value = ''
+        requiredAttachments.value = []
+        savedDocuments.value = {}
+        reusedDocuments.value = []
+
+        if (!open.value || !franchise.value?.id || !selectedTypeValue.value) return
+
+        const request = new AbortController()
+        documentsRequest = request
+        loadingDocuments.value = true
+        try {
+            const { data } = await http.get(route('transactions.documents.index', franchise.value.id), {
+                params: { type: selectedTypeValue.value },
+                signal: request.signal,
+            })
+            if (request.signal.aborted) return
+            requiredAttachments.value = data.requirements
+            savedDocuments.value = data.saved
+            reusedDocuments.value = Object.keys(data.saved)
+        } catch {
+            if (!request.signal.aborted) documentError.value = 'Unable to load the required documents and saved scans.'
+        } finally {
+            if (!request.signal.aborted) loadingDocuments.value = false
+        }
+    }
+
+    function revealPreview() {
+        if (!window.matchMedia('(min-width: 1024px)').matches) previewPanel.value?.scrollIntoView({ block: 'nearest' })
+    }
+
+    function previewSaved(attachment) {
+        preview.value?.show(franchise.value.id, [attachment], attachment)
+        revealPreview()
+    }
+
+    function previewQueued(item) {
+        preview.value?.showFile(item.file, item.document_name)
+        revealPreview()
+    }
 
     async function loadFilingDetails(preserveFields = false) {
         renewalRequest?.abort()
@@ -159,11 +211,14 @@
         amendmentFields.value = emptyAmendment()
         loadFilingDetails()
     })
-    onBeforeUnmount(() => renewalRequest?.abort())
+    onBeforeUnmount(() => {
+        renewalRequest?.abort()
+        documentsRequest?.abort()
+    })
 
-    watch(requiredAttachments, requirements => {
-        const keys = new Set(requirements.map(requirement => requirement.key))
-        files.value = files.value.filter(file => keys.has(file.requirementKey))
+    watch([open, () => franchise.value?.id, selectedTypeValue], () => {
+        files.value = []
+        loadDocuments()
     })
 
     watch(open, async value => {
@@ -287,6 +342,11 @@
                 return
             }
         }
+        if (loadingDocuments.value || documentError.value) return
+        const replaced = new Set(files.value.map(item => item.requirementKey))
+        reusedDocuments.value.filter(key => !replaced.has(key)).forEach((key, index) => {
+            payload.append(`${prefix}[reused_attachments][${index}]`, savedDocuments.value[key].id)
+        })
         files.value.forEach(({ document_name, file }, index) => {
             const attachment = `${prefix}[attachments][${index}]`
             payload.append(`${attachment}[document_name]`, document_name)
@@ -350,7 +410,7 @@
                 </div>
             </form>
         </dialog>
-        <dialog ref="typeDialog" aria-labelledby="type-filing-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto p-0" @cancel.prevent="close">
+        <dialog ref="typeDialog" aria-labelledby="type-filing-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto p-0 lg:max-w-7xl" @cancel.prevent="close">
             <form v-if="step === 3 && selectedType" class="space-y-4" @submit.prevent="submit">
                 <header class="admin-panel-header flex items-center justify-between gap-3">
                     <div>
@@ -359,7 +419,8 @@
                     </div>
                     <button type="button" :disabled="saving" aria-label="Close filing" class="rounded-xl p-2 text-slate-500 hover:bg-brand-50" @click="close"><X aria-hidden="true" class="h-5 w-5" /></button>
                 </header>
-                <fieldset ref="typePanel" tabindex="-1" :disabled="saving" class="space-y-4 px-5 sm:px-6">
+                <div class="grid gap-5 px-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+                <fieldset ref="typePanel" tabindex="-1" :disabled="saving" class="min-w-0 space-y-4">
                     <p v-if="errorMessage" role="alert" class="rounded-xl bg-red-50 p-3 text-sm text-red-700">{{ errorMessage }}</p>
                     <template v-if="needsFilingDetails">
                         <p v-if="loadingRenewal" role="status" class="text-sm text-slate-600">Loading franchise and vehicle details...</p>
@@ -400,20 +461,39 @@
                         </div>
                     </fieldset>
                     <ReportFields v-model="reportFields[selectedType.value]" prefix="filing-report" :errors="activeFieldErrors" />
+                    <p v-if="loadingDocuments" role="status" class="text-sm text-slate-600">Loading documents…</p>
+                    <p v-else-if="documentError" role="alert" class="text-sm text-red-700">
+                        {{ documentError }} <button type="button" class="font-semibold underline" @click="loadDocuments">Retry</button>
+                    </p>
+                    <p v-if="activeFieldErrors.reused_attachments" role="alert" class="text-sm text-red-700">
+                        {{ activeFieldErrors.reused_attachments }} <button type="button" class="font-semibold underline" @click="loadDocuments">Refresh saved scans</button>
+                    </p>
                     <Attachments
-                        v-if="requiredAttachments.length"
+                        v-if="!loadingDocuments && !documentError"
                         v-model="files"
-                        :show-other-attachments="false"
+                        v-model:reused="reusedDocuments"
+                        filing
+                        :saved="savedDocuments"
                         :requirements="requiredAttachments"
                         :errors="activeFieldErrors"
                         :max-name-length="191"
                         :max-files="attachmentLimits.files"
                         :max-total-megabytes="attachmentLimits.totalMegabytes"
+                        @preview="previewSaved"
+                        @preview-file="previewQueued"
+                        @removed="preview?.close()"
                     />
                 </fieldset>
+                <aside ref="previewPanel" aria-label="Attachment preview" class="min-w-0 self-start lg:sticky lg:top-4">
+                    <DocumentPreview ref="preview" inline expandable @visibility-change="previewVisible = $event" />
+                    <div v-if="!previewVisible" class="rounded-xl border border-dashed border-brand-200 bg-slate-50 p-6 text-sm text-slate-600">
+                        Select a saved or newly scanned document to preview it here.
+                    </div>
+                </aside>
+                </div>
                 <footer class="flex flex-wrap justify-end gap-2 border-t border-brand-100 bg-slate-50 px-5 py-4 sm:px-6">
                     <button type="button" :disabled="saving" class="admin-page-button" @click="goToStep(step - 1)">Back</button>
-                    <button type="submit" :disabled="saving || (needsFilingDetails && !renewalDetails)" class="admin-primary-button">
+                    <button type="submit" :disabled="saving || loadingDocuments || Boolean(documentError) || (needsFilingDetails && !renewalDetails)" class="admin-primary-button">
                         {{ saving ? 'Saving...' : 'Submit transaction' }}
                     </button>
                 </footer>

@@ -8,9 +8,14 @@ use Illuminate\Validation\ValidationException;
 
 class Attachment extends Model
 {
-    protected $fillable = ['franchise_transaction_id', 'franchise_ownership_id', 'document_type', 'document_name', 'original_name', 'disk', 'path', 'mime_type', 'size'];
+    protected $fillable = ['franchise_transaction_id', 'franchise_ownership_id', 'document_type', 'document_name', 'original_name', 'disk', 'path', 'mime_type', 'size', 'reuses_saved_file'];
 
     protected $hidden = ['disk', 'path'];
+
+    protected function casts(): array
+    {
+        return ['reuses_saved_file' => 'boolean'];
+    }
 
     protected static function booted(): void
     {

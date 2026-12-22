@@ -22,7 +22,7 @@ class AttachmentService
 
     public function replace(Attachment $attachment, UploadedFile $file, string $directory, array &$storedPaths): void
     {
-        $attachment->update($this->storeFile($file, $directory, $storedPaths));
+        $attachment->update([...$this->storeFile($file, $directory, $storedPaths), 'reuses_saved_file' => false]);
     }
 
     /** @return array{original_name: string, disk: string, path: string, mime_type: ?string, size: int|false} */

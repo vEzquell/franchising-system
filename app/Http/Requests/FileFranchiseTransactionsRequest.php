@@ -52,7 +52,7 @@ class FileFranchiseTransactionsRequest extends FormRequest
         return [
             'franchise_id' => ['required', 'integer', 'exists:franchises,id'],
             'filings' => ['required', 'array', 'list', 'min:1'],
-            'filings.*' => ['required', 'array:transaction_type,attachments,remarks,renewal_details,substitution_details,transfer_details,amendment_details'],
+            'filings.*' => ['required', 'array:transaction_type,attachments,reused_attachments,remarks,renewal_details,substitution_details,transfer_details,amendment_details'],
             'filings.*.transaction_type' => [...TransactionType::INPUT_RULES, 'distinct'],
             'filings.*.amendment_details' => ['sometimes', 'prohibited_unless:filings.*.transaction_type,'.implode(',', TransactionType::AMENDMENT_FILING_TYPES), 'array:owner_id,owner,vehicle_id,vehicle', 'min:1'],
             ...$amendmentRules,
@@ -82,6 +82,8 @@ class FileFranchiseTransactionsRequest extends FormRequest
             'filings.*.attachments.*' => ['required', 'array:document_name,file'],
             'filings.*.attachments.*.document_name' => ['required', 'string', 'max:191'],
             'filings.*.attachments.*.file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+            'filings.*.reused_attachments' => ['sometimes', 'array', 'list', 'max:'.self::MAX_ATTACHMENTS],
+            'filings.*.reused_attachments.*' => ['required', 'string', 'max:512'],
         ];
     }
 
@@ -100,7 +102,7 @@ class FileFranchiseTransactionsRequest extends FormRequest
             }
 
             $totalSize = 0;
-            $attachmentCount = 0;
+            $attachmentCount = collect($this->input('filings', []))->sum(fn (array $filing): int => count($filing['reused_attachments'] ?? []));
             foreach ($this->file('filings', []) as $filing) {
                 foreach ($filing['attachments'] ?? [] as $attachment) {
                     $attachmentCount++;

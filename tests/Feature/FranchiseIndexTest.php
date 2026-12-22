@@ -91,6 +91,7 @@ test('staff can edit only the current owner of the selected franchise and cannot
     $current = $franchise->ownerships()->create(['franchise_owner_id' => $owner->id, 'started_at' => today()->subYear()]);
     $unrelated = $otherFranchise->ownerships()->create(['franchise_owner_id' => $owner->id, 'started_at' => today()->subYear()]);
     $url = protectedRecordRoute('franchise.details.owner.update', [$franchise, $current->id]);
+    $detailsUrl = protectedRecordRoute('franchise.details', $franchise);
     $data = [
         'first_name' => 'Anna', 'last_name' => 'Reyes', 'middle_name' => 'M.', 'suffix' => null,
         'address' => 'New address', 'contact_number' => '09123456789', 'started_at' => today()->subYears(2)->toDateString(),
@@ -99,6 +100,10 @@ test('staff can edit only the current owner of the selected franchise and cannot
     $this->patchJson($url, $data)->assertUnauthorized();
     $this->actingAs($this->viewer)->patchJson($url, $data)->assertForbidden();
     $this->viewer->givePermissionTo(Permission::create(['name' => 'view owners', 'guard_name' => 'web']));
+    $this->getJson($detailsUrl)->assertOk()->assertJsonPath('can_edit_owner', false);
+    $this->patchJson($url, $data)->assertForbidden();
+    $this->viewer->givePermissionTo(Permission::create(['name' => 'edit franchise', 'guard_name' => 'web']));
+    $this->getJson($detailsUrl)->assertOk()->assertJsonPath('can_edit_owner', true);
     $this->patchJson(protectedRecordRoute('franchise.details.owner.update', [$franchise, $previous->id]), $data)->assertNotFound();
     $this->patchJson(protectedRecordRoute('franchise.details.owner.update', [$franchise, $unrelated->id]), $data)->assertNotFound();
     $this->patchJson($url, [...$data, 'started_at' => today()->addDay()->toDateString()])->assertUnprocessable()->assertJsonValidationErrors('started_at');
@@ -124,10 +129,17 @@ test('vehicle corrections target only a current assignment and preserve the assi
     $franchise->vehicleAssignments()->create(['vehicle_id' => $pastVehicle->id, 'started_at' => today()->subYears(2), 'ended_at' => today()->subYear()]);
     $other->vehicleAssignments()->create(['vehicle_id' => $otherVehicle->id, 'started_at' => today()->subYear()]);
     $url = protectedRecordRoute('franchise.details.vehicle.update', [$franchise, $vehicle->id]);
+    $detailsUrl = protectedRecordRoute('franchise.details', $franchise);
     $data = ['make_type' => 'Yamaha Mio', 'plate_number' => 'NEW', 'motor_number' => 'ENGINE', 'chassis_number' => 'CHASSIS'];
 
     $this->patchJson($url, $data)->assertUnauthorized();
-    $this->actingAs($this->viewer)->patchJson(protectedRecordRoute('franchise.details.vehicle.update', [$franchise, $pastVehicle->id]), $data)->assertNotFound();
+    $this->actingAs($this->viewer)->getJson($detailsUrl)->assertOk()->assertJsonPath('can_edit_franchise', false);
+    $this->patchJson($url, $data)->assertForbidden();
+    $this->viewer->givePermissionTo(Permission::create(['name' => 'edit franchise', 'guard_name' => 'web']));
+    $this->getJson($detailsUrl)->assertOk()
+        ->assertJsonPath('can_edit_franchise', true)
+        ->assertJsonPath('can_edit_owner', false);
+    $this->patchJson(protectedRecordRoute('franchise.details.vehicle.update', [$franchise, $pastVehicle->id]), $data)->assertNotFound();
     $this->patchJson(protectedRecordRoute('franchise.details.vehicle.update', [$franchise, $otherVehicle->id]), $data)->assertNotFound();
     $this->patchJson($url, ['make_type' => 'Yamaha'])->assertUnprocessable()->assertJsonValidationErrors('plate_number');
     $this->patchJson($url, $otherVehicle->only(array_keys($data)))->assertUnprocessable()->assertJsonValidationErrors('plate_number');

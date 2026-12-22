@@ -2,6 +2,7 @@
 
 namespace App\Services\Admin;
 
+use App\Models\Attachment;
 use App\Models\Franchise;
 use App\Models\FranchiseOwnership;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -109,11 +110,17 @@ class OwnershipService
     public function deleteAttachment(FranchiseOwnership $ownership, int $attachmentId, bool $canDeleteTransactionAttachments): void
     {
         DB::transaction(function () use ($ownership, $attachmentId, $canDeleteTransactionAttachments) {
+            Franchise::query()->lockForUpdate()->findOrFail($ownership->franchise_id);
             $attachment = $ownership->attachments()->lockForUpdate()->findOrFail($attachmentId);
             abort_if($attachment->franchise_transaction_id !== null && ! $canDeleteTransactionAttachments, 403);
 
-            if (! $attachment->delete() || ! Storage::disk($attachment->disk)->delete($attachment->path)) {
+            if (! $attachment->delete()) {
                 throw new \RuntimeException('Unable to delete attachment.');
+            }
+
+            if (Attachment::query()->where('disk', $attachment->disk)->where('path', $attachment->path)->doesntExist()
+                && ! Storage::disk($attachment->disk)->delete($attachment->path)) {
+                throw new \RuntimeException('Unable to delete attachment file.');
             }
         });
     }

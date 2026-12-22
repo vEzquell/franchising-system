@@ -1,16 +1,17 @@
 <script setup>
     import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
     import { Head } from '@inertiajs/vue3'
-    import { Layers, FileText, Search, Plus, Eye, ChevronLeft, ChevronRight, ChevronDown, SlidersHorizontal } from 'lucide-vue-next'
+    import { Layers, FileText, Search, Plus, Eye, ChevronLeft, ChevronRight, ChevronDown, SlidersHorizontal, Printer } from 'lucide-vue-next'
     import AdminPageHeading from '@/Components/AdminPageHeading.vue'
     import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
     import CreateTransaction from './Create.vue'
     import ShowTransaction from './Show.vue'
     import BatchReport from './BatchReport.vue'
+    import CertificateDialog from './CertificateDialog.vue'
     import { transactionTypes } from './transactionTypes'
     import http from '@/lib/http'
 
-    const props = defineProps({ openTransaction: String, myCorrectionsCount: { type: Number, default: 0 }, transactions: { type: Object, required: true }, reportTypes: { type: Array, default: () => [] }, batchNumbers: { type: Array, default: () => [] }, canSubmitBatches: { type: Boolean, default: false }, filingAttachmentLimits: { type: Object, required: true }, filters: { type: Object, default: () => ({}) } })
+    const props = defineProps({ openTransaction: String, myCorrectionsCount: { type: Number, default: 0 }, transactions: { type: Object, required: true }, reportTypes: { type: Array, default: () => [] }, batchNumbers: { type: Array, default: () => [] }, canSubmitBatches: { type: Boolean, default: false }, canPrintCertificates: Boolean, filingAttachmentLimits: { type: Object, required: true }, filters: { type: Object, default: () => ({}) } })
     const route = inject('route')
     const transactions = ref(props.transactions)
     const reportTypes = ref(props.reportTypes)
@@ -35,6 +36,7 @@
     const reportOpen = ref(false)
     const reportVersion = ref(0)
     const selectedId = ref(null)
+    const certificateDialog = ref(null)
 
     function show(id) { selectedId.value = id; showOpen.value = true }
     const initialFranchise = ref(null)
@@ -285,7 +287,13 @@
                                         <button type="button" class="admin-page-button min-h-9 gap-1.5 rounded-lg px-2.5 text-xs font-semibold"
                                             :aria-label="`View ${typeLabel(transaction)} transaction for ${transaction.franchise?.franchise_number ?? 'unassigned franchise'}`" @click="show(transaction.id)">
                                             <Eye aria-hidden="true" class="size-4" />
-                                            View
+                                            
+                                        </button>
+                                        <button v-if="canPrintCertificates && transaction.franchise && ['endorsed', 'approved'].includes(transaction.status)"
+                                            type="button" class="admin-page-button mt-1 min-h-9 gap-1.5 rounded-lg px-2.5 text-xs font-semibold"
+                                            @click="certificateDialog.show(transaction)">
+                                            <Printer aria-hidden="true" class="size-4" />
+                                            Print certificate
                                         </button>
                                     </td>
                                 </tr>
@@ -324,6 +332,7 @@
         </div>
 
         <BatchReport v-model:open="reportOpen" :types="typeOptions" :can-submit="canSubmitBatches" :statuses="statuses" :version="reportVersion" @view="show" @endorsed="statusUpdated" />
+        <CertificateDialog v-if="canPrintCertificates" ref="certificateDialog" />
         <ShowTransaction v-model:open="showOpen" :transaction-id="selectedId" @status-updated="statusUpdated" @report-fields-updated="reportVersion++" />
         <CreateTransaction v-model:open="createOpen" :initial-franchise="initialFranchise" :attachment-limits="filingAttachmentLimits" @created="created" />
     </AuthenticatedLayout>

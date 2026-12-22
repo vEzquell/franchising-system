@@ -10,6 +10,8 @@ Route::middleware('can:view transactions')->prefix('transactions')->name('transa
     Route::get('/franchises', [FranchiseTransactionController::class, 'franchises'])->name('franchises');
     Route::get('/franchises/{franchise}/renewal-details', [FranchiseTransactionController::class, 'renewalDetails'])->name('renewal-details');
     Route::get('/franchises/{franchise}/options', [FranchiseTransactionController::class, 'options'])->name('options');
+    Route::get('/franchises/{franchise}/documents', [FranchiseTransactionController::class, 'supportingDocuments'])->name('documents.index');
+    Route::get('/franchises/{franchise}/documents/{attachment}', [FranchiseTransactionController::class, 'downloadSupportingDocument'])->name('documents.download');
     Route::post('/', [FranchiseTransactionController::class, 'storeSelected'])->name('store');
     Route::post('/filings', [FranchiseTransactionController::class, 'file'])->name('file');
     Route::get('/batch-report', [FranchiseTransactionController::class, 'batchReport'])->name('report.index');

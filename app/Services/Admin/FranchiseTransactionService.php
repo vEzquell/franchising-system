@@ -160,13 +160,13 @@ class FranchiseTransactionService
             }
 
             if ($transaction->requirements_only && $transaction->transfer_details === null
-                && $transaction->attachments()->whereNull('franchise_ownership_id')->exists()) {
+                && $transaction->attachments()->where('reuses_saved_file', false)->whereNull('franchise_ownership_id')->exists()) {
                 $ownershipId = $transaction->attachmentOwnershipId(FranchiseOwnership::query()->onTimeline());
                 if ($ownershipId === null) {
                     throw ValidationException::withMessages(['status' => 'Assign exactly one franchise owner for the filing date before approving its attachments.']);
                 }
 
-                $transaction->attachments()->whereNull('franchise_ownership_id')->update(['franchise_ownership_id' => $ownershipId]);
+                $transaction->attachments()->where('reuses_saved_file', false)->whereNull('franchise_ownership_id')->update(['franchise_ownership_id' => $ownershipId]);
             }
 
             $franchise->update(Arr::only($details, ['ttfo_number', 'date_issued', 'expiration_date']));
@@ -176,7 +176,7 @@ class FranchiseTransactionService
             if ($transfer !== null) {
                 $upcomingOwnership = $franchise->ownerships()->where('pending_transfer_id', $transaction->id)->lockForUpdate()->first();
                 $ownership = app(OwnerService::class)->transfer($franchise, $transfer, $upcomingOwnership);
-                $transaction->attachments()->update(['franchise_ownership_id' => $ownership->id]);
+                $transaction->attachments()->where('reuses_saved_file', false)->update(['franchise_ownership_id' => $ownership->id]);
             }
             if ($transaction->substitution) {
                 app(VehicleService::class)->substitute($franchise, $transaction->substitution);
@@ -191,6 +191,9 @@ class FranchiseTransactionService
             $transaction->approved_at = $approvedAt;
             $transaction->approved_by = $actor->id;
             $transaction->approval_details = $details;
+            if ($transaction->certificate_details !== null) {
+                $transaction->certificate_details = array_replace($transaction->certificate_details, $details);
+            }
             $transaction->status = 'approved';
             $transaction->save();
             $this->notifications->notifyFiler($transaction, $actor, 'Transaction approved');
@@ -260,7 +263,8 @@ class FranchiseTransactionService
      *     substitution_details?: array{previous_vehicle_id?: ?string, make_type: string, plate_number: string, motor_number: string, chassis_number: string, mv_file_no?: ?string, conveyance?: ?string},
      *     transfer_details?: array{first_name: string, last_name: string, middle_name?: ?string, address?: ?string, contact_number?: ?string, liner_id?: ?string, conveyance?: ?string},
      *     amendment_details?: array{owner_id?: string, owner?: array<string, string>, vehicle_id?: string, vehicle?: array<string, string>},
-     *     attachments?: list<array{document_name: string, file: UploadedFile}>
+     *     attachments?: list<array{document_name: string, file: UploadedFile}>,
+     *     reused_attachments?: list<string>
      * }> $filings
      */
     public function file(int $franchiseId, array $filings, User $creator): void
@@ -305,7 +309,11 @@ class FranchiseTransactionService
                         $this->completeRenewalDetails($franchise, $filing['renewal_details'], $creator, "filings.{$index}.renewal_details");
                     }
 
-                    app(AttachmentService::class)->store($transaction->attachments(), $filing['attachments'] ?? [], 'transaction-attachments/'.$transaction->id, $storedPaths);
+                    $uploads = $filing['attachments'] ?? [];
+                    if (! empty($filing['reused_attachments'])) {
+                        app(FranchiseDocuments::class)->reuse($transaction, $franchise, $creator, $filing['reused_attachments'], $uploads, "filings.{$index}.reused_attachments");
+                    }
+                    app(AttachmentService::class)->store($transaction->attachments(), $uploads, 'transaction-attachments/'.$transaction->id, $storedPaths);
                     $this->notifications->notifyReviewers($transaction, $creator, 'New transaction filed');
                 }
             });

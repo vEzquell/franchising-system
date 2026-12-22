@@ -49,10 +49,11 @@ class FranchiseController extends Controller
     public function details(Request $request, Franchise $franchise, RecordReference $references): JsonResponse
     {
         $showDocuments = $request->user()->can('view ownerships');
-        $canEditOwner = $request->user()->can('view owners');
+        $canViewOwners = $request->user()->can('view owners');
+        $canEditFranchise = $request->user()->can('edit franchise');
         $ownerships = $this->franchiseServices->currentOwnerships(
             $franchise,
-            $canEditOwner,
+            $canViewOwners,
             $showDocuments,
             $showDocuments && $request->user()->can('view transactions'),
         );
@@ -78,7 +79,9 @@ class FranchiseController extends Controller
             }),
             'vehicles' => $vehicles->pluck('vehicle')->filter()->values(),
             'can_view_ownerships' => $showDocuments,
-            'can_edit_owner' => $canEditOwner,
+            'can_view_supporting_documents' => $request->user()->can('view transactions'),
+            'can_edit_franchise' => $canEditFranchise,
+            'can_edit_owner' => $canEditFranchise && $canViewOwners,
             'default_attachment_id' => $defaultAttachment ? $references->encrypt($defaultAttachment->getTable(), $defaultAttachment->id) : null,
         ])->header('Cache-Control', 'private, no-store');
     }

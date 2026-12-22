@@ -1,5 +1,5 @@
 <script setup>
-import { inject, nextTick, onBeforeUnmount, ref, useId } from 'vue'
+import { inject, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { Download, Maximize2, X } from 'lucide-vue-next'
 import http from '@/lib/http'
 
@@ -11,6 +11,7 @@ const props = defineProps({
     expandable: { type: Boolean, default: false },
     fillHeight: { type: Boolean, default: false },
 })
+const emit = defineEmits(['visibility-change'])
 const route = inject('route')
 const titleId = useId()
 const expandedTitleId = useId()
@@ -18,6 +19,7 @@ const dialog = ref(null)
 const expandedDialog = ref(null)
 const expanded = ref(false)
 const active = ref(false)
+watch(active, value => emit('visibility-change', value))
 const url = ref('')
 const errorMessage = ref('')
 const title = ref('')
@@ -62,7 +64,7 @@ async function show(recordId, attachments, attachment = null) {
 
     try {
         const readAttachment = async item => {
-            const { data } = await http.get(route(props.downloadRoute, [recordId, item.id]), {
+            const { data } = await http.get(item.preview_url || route(props.downloadRoute, [recordId, item.id]), {
                 responseType: 'arraybuffer',
                 signal: current.signal,
             })
@@ -86,7 +88,18 @@ async function show(recordId, attachments, attachment = null) {
     }
 }
 
-defineExpose({ show, close })
+function showFile(file, documentName) {
+    close()
+    errorMessage.value = ''
+    title.value = documentName
+    filename.value = file.name
+    mimeType.value = file.type
+    url.value = URL.createObjectURL(file)
+    active.value = true
+    if (!props.inline) dialog.value.showModal()
+}
+
+defineExpose({ show, showFile, close })
 onBeforeUnmount(close)
 </script>
 
