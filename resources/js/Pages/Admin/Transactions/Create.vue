@@ -191,18 +191,42 @@
     watch([preview, savedDocuments], () => previewAll(), { flush: 'post' })
 
     async function saveRequiredDocument(requirement, file) {
+        if (file.size > 5 * 1024 * 1024) {
+            throw new Error('Each document must be no larger than 5 MB.')
+        }
+
         savingDocument.value = true
         try {
             const payload = new FormData()
             payload.append('type', selectedTypeValue.value)
             payload.append('document_key', requirement.key)
             payload.append('file', file)
-            const { data } = await http.post(route('transactions.documents.store', franchise.value.id), payload)
+            const { data } = await http.post(route('transactions.documents.index', franchise.value.id), payload, { timeout: 60000 })
+            if (!data?.document?.id || !data.document.preview_url) {
+                throw new Error('The server did not confirm that the document was saved.')
+            }
 
             savedDocuments.value = { ...savedDocuments.value, [requirement.key]: data.document }
             if (!reusedDocuments.value.includes(requirement.key)) reusedDocuments.value.push(requirement.key)
         } catch (error) {
-            throw new Error(error.response?.data?.message || 'Unable to save this document. Try again.')
+            if (!error.isAxiosError) throw error
+
+            const status = error.response?.status
+            const messages = {
+                401: 'Your session expired. Sign in again to save the document.',
+                403: 'Your account does not have permission to save this document.',
+                404: 'The document upload could not find this franchise (HTTP 404).',
+                405: 'This server does not accept document uploads at this address (HTTP 405).',
+                413: 'The scan exceeds the server’s upload limit (HTTP 413).',
+                419: 'Your session expired. Sign in again to save the document.',
+            }
+            const validationMessage = status === 422 ? error.response.data?.message : null
+            const timedOut = error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT'
+            const fallback = status ? `The server could not save this document (HTTP ${status}).`
+                : timedOut ? 'Saving the scan timed out. Click Done to try again.'
+                    : 'Could not reach the server. Click Done to try again.'
+
+            throw new Error(messages[status] || validationMessage || fallback)
         } finally {
             savingDocument.value = false
         }
