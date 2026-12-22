@@ -24,6 +24,7 @@ const scanAttachment = ref(null)
 const scanError = ref('')
 const route = inject('route')
 const preview = ref(null)
+const previewVisible = ref(false)
 const downloadRoute = 'transactions.attachments.download'
 const missingRequirements = computed(() => {
     const attached = new Set(props.attachments.map(attachment => attachment.document_key))
@@ -65,7 +66,7 @@ onMounted(() => showPreview())
 
 <template>
     <div class="grid gap-6 px-5 py-5 text-sm sm:px-6" :class="attachments.length ? 'md:min-h-0 md:flex-1 md:grid-cols-[minmax(16rem,1fr)_minmax(0,1.7fr)] md:grid-rows-[minmax(0,1fr)]' : 'max-w-xl'">
-        <div class="min-w-0 space-y-4" :class="attachments.length ? 'md:min-h-0 md:overflow-y-auto md:pr-2' : ''">
+        <div class="min-h-0 min-w-0 space-y-4" :class="attachments.length && 'md:overflow-y-auto md:overscroll-y-contain md:pr-2 md:[scrollbar-gutter:stable]'">
             <slot />
             <section aria-labelledby="transaction-attachments-title" class="min-w-0 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -75,7 +76,7 @@ onMounted(() => showPreview())
                     </button>
                 </div>
                 <p v-if="!attachments.length && !missingRequirements.length && !canResubmit" class="rounded-xl border border-dashed border-slate-200 p-4 text-slate-600">No attachments.</p>
-                <ul v-if="attachments.length" aria-label="Transaction documents" class="max-h-44 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                <ul v-if="attachments.length" aria-label="Transaction documents" class="max-h-44 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white md:max-h-none md:overflow-hidden">
                     <li v-for="attachment in attachments" :key="attachment.id" class="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
                         :class="{ 'bg-red-50': flaggedAttachments.includes(attachment.id) || (selectingCorrections && flagged.includes(attachment.id)) }">
                         <div class="min-w-0">
@@ -120,8 +121,8 @@ onMounted(() => showPreview())
                 </ul>
             </section>
         </div>
-        <section v-if="attachments.length" aria-label="Attachment preview" class="min-w-0 md:flex md:min-h-0 md:flex-col">
-            <DocumentPreview ref="preview" inline expandable fill-height :download-route="downloadRoute" combined-title="All attachments" combined-filename="transaction-attachments.pdf" />
+        <section v-if="attachments.length" aria-label="Attachment preview" class="flex min-h-0 min-w-0 flex-col" :class="previewVisible && 'h-[calc(100dvh-4rem)] md:h-auto'">
+            <DocumentPreview ref="preview" inline expandable fill-height :download-route="downloadRoute" combined-title="All attachments" combined-filename="transaction-attachments.pdf" @visibility-change="previewVisible = $event" />
         </section>
         <ScannerCapture v-if="canResubmit" v-model:open="scanOpen" :remaining="1" :queue-error="scanError"
             :document-name="scanAttachment ? attachmentLabel(scanAttachment) : ''" @scanned="addScan" />

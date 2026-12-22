@@ -132,8 +132,11 @@
         }
     }
 
-    function revealPreview() {
-        if (!window.matchMedia('(min-width: 1024px)').matches) previewPanel.value?.scrollIntoView({ block: 'nearest' })
+    async function revealPreview() {
+        if (window.matchMedia('(min-width: 1024px)').matches) return
+
+        await nextTick()
+        previewPanel.value?.scrollIntoView({ block: 'start' })
     }
 
     function previewSaved(attachment) {
@@ -410,88 +413,90 @@
                 </div>
             </form>
         </dialog>
-        <dialog ref="typeDialog" aria-labelledby="type-filing-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto p-0 lg:max-w-7xl" @cancel.prevent="close">
-            <form v-if="step === 3 && selectedType" class="space-y-4" @submit.prevent="submit">
-                <header class="admin-panel-header flex items-center justify-between gap-3">
+        <dialog ref="typeDialog" aria-labelledby="type-filing-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto p-0 lg:h-[calc(100dvh-2rem)] lg:max-w-7xl lg:overflow-hidden" @cancel.prevent="close">
+            <form v-if="step === 3 && selectedType" class="lg:flex lg:h-full lg:flex-col" @submit.prevent="submit">
+                <header class="admin-panel-header flex shrink-0 items-center justify-between gap-3">
                     <div>
                         <h2 id="type-filing-title" class="text-lg font-bold text-brand-900">{{ selectedType.label }} filing</h2>
                         <p class="mt-1 text-sm text-slate-600">{{ franchise?.franchise_number }}</p>
                     </div>
                     <button type="button" :disabled="saving" aria-label="Close filing" class="rounded-xl p-2 text-slate-500 hover:bg-brand-50" @click="close"><X aria-hidden="true" class="h-5 w-5" /></button>
                 </header>
-                <div class="grid gap-5 px-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-                <fieldset ref="typePanel" tabindex="-1" :disabled="saving" class="min-w-0 space-y-4">
-                    <p v-if="errorMessage" role="alert" class="rounded-xl bg-red-50 p-3 text-sm text-red-700">{{ errorMessage }}</p>
-                    <template v-if="needsFilingDetails">
-                        <p v-if="loadingRenewal" role="status" class="text-sm text-slate-600">Loading franchise and vehicle details...</p>
-                        <p v-else-if="renewalError" role="alert" class="text-sm text-red-700">{{ renewalError }}</p>
-                        <RenewalDetails
-                            v-else-if="includesRenewal && renewalDetails"
-                            v-model="renewalFields"
+                <div class="grid gap-5 px-5 py-4 sm:px-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:grid-rows-[minmax(0,1fr)]">
+                <div class="min-h-0 min-w-0 lg:overflow-y-auto lg:overscroll-y-contain lg:pr-2 lg:[scrollbar-gutter:stable]">
+                    <fieldset ref="typePanel" tabindex="-1" :disabled="saving" class="min-w-0 space-y-4">
+                        <p v-if="errorMessage" role="alert" class="rounded-xl bg-red-50 p-3 text-sm text-red-700">{{ errorMessage }}</p>
+                        <template v-if="needsFilingDetails">
+                            <p v-if="loadingRenewal" role="status" class="text-sm text-slate-600">Loading franchise and vehicle details...</p>
+                            <p v-else-if="renewalError" role="alert" class="text-sm text-red-700">{{ renewalError }}</p>
+                            <RenewalDetails
+                                v-else-if="includesRenewal && renewalDetails"
+                                v-model="renewalFields"
+                                :details="renewalDetails"
+                                :errors="activeFieldErrors"
+                                :franchise-reference="franchise.id"
+                                :disabled="saving"
+                                @saved="refreshEditedRenewalDetails"
+                            />
+                            <button v-if="renewalError || activeFieldErrors['substitution_details.previous_vehicle_id'] || activeFieldErrors['transfer_details.liner_id'] || Object.keys(activeFieldErrors).some(field => field.startsWith('renewal_details.'))" type="button" class="text-sm font-semibold text-brand-900 underline" @click="loadFilingDetails()">Refresh franchise details</button>
+                        </template>
+                        <FilingAmendment
+                            v-if="includesAmendment && renewalDetails"
+                            v-model="amendmentFields"
                             :details="renewalDetails"
                             :errors="activeFieldErrors"
-                            :franchise-reference="franchise.id"
-                            :disabled="saving"
-                            @saved="refreshEditedRenewalDetails"
                         />
-                        <button v-if="renewalError || activeFieldErrors['substitution_details.previous_vehicle_id'] || activeFieldErrors['transfer_details.liner_id'] || Object.keys(activeFieldErrors).some(field => field.startsWith('renewal_details.'))" type="button" class="text-sm font-semibold text-brand-900 underline" @click="loadFilingDetails()">Refresh franchise details</button>
-                    </template>
-                    <FilingAmendment
-                        v-if="includesAmendment && renewalDetails"
-                        v-model="amendmentFields"
-                        :details="renewalDetails"
-                        :errors="activeFieldErrors"
-                    />
-                    <fieldset v-if="includesTransfer && renewalDetails" class="space-y-3 rounded-xl border border-brand-100 p-4">
-                        <legend class="px-1 text-sm font-semibold text-slate-800">New owner and operation</legend>
-                        <p v-if="activeFieldErrors.transfer_details" role="alert" class="text-sm text-red-600">{{ activeFieldErrors.transfer_details }}</p>
-                        <div class="grid gap-3 sm:grid-cols-2">
-                            <Field v-for="field in newOwnerFields" :key="field.key" v-model="transferFields[field.key]" :name="`transfer_details.${field.key}`" :label="field.label" :type="field.type" :errors="activeFieldErrors" :required="field.required" />
-                            <Field v-model="transferFields.conveyance" name="transfer_details.conveyance" label="Mode of conveyance" :errors="activeFieldErrors" />
-                        </div>
-                        <Field v-model="transferFields.liner_id" name="transfer_details.liner_id" label="Liner and route of operation" :options="linerOptions" :errors="activeFieldErrors" />
+                        <fieldset v-if="includesTransfer && renewalDetails" class="space-y-3 rounded-xl border border-brand-100 p-4">
+                            <legend class="px-1 text-sm font-semibold text-slate-800">New owner and operation</legend>
+                            <p v-if="activeFieldErrors.transfer_details" role="alert" class="text-sm text-red-600">{{ activeFieldErrors.transfer_details }}</p>
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <Field v-for="field in newOwnerFields" :key="field.key" v-model="transferFields[field.key]" :name="`transfer_details.${field.key}`" :label="field.label" :type="field.type" :errors="activeFieldErrors" :required="field.required" />
+                                <Field v-model="transferFields.conveyance" name="transfer_details.conveyance" label="Mode of conveyance" :errors="activeFieldErrors" />
+                            </div>
+                            <Field v-model="transferFields.liner_id" name="transfer_details.liner_id" label="Liner and route of operation" :options="linerOptions" :errors="activeFieldErrors" />
+                        </fieldset>
+                        <fieldset v-if="includesSubstitution && renewalDetails" class="space-y-3 rounded-xl border border-brand-100 p-4">
+                            <legend class="px-1 text-sm font-semibold text-slate-800">Replacement unit</legend>
+                            <Field v-if="previousVehicleOptions.length" v-model="substitutionFields.previous_vehicle_id" name="substitution_details.previous_vehicle_id" label="Unit to replace" :options="previousVehicleOptions" :errors="activeFieldErrors" required />
+                            <p v-else class="text-sm text-slate-600">No current unit is recorded for this franchise.</p>
+                            <p v-if="activeFieldErrors.substitution_details" role="alert" class="text-sm text-red-600">{{ activeFieldErrors.substitution_details }}</p>
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <Field v-for="field in replacementFields" :key="field.key" v-model="substitutionFields[field.key]" :name="`substitution_details.${field.key}`" :label="field.label" :errors="activeFieldErrors" :required="!field.optional" />
+                            </div>
+                        </fieldset>
+                        <ReportFields v-model="reportFields[selectedType.value]" prefix="filing-report" :errors="activeFieldErrors" />
+                        <p v-if="loadingDocuments" role="status" class="text-sm text-slate-600">Loading documents…</p>
+                        <p v-else-if="documentError" role="alert" class="text-sm text-red-700">
+                            {{ documentError }} <button type="button" class="font-semibold underline" @click="loadDocuments">Retry</button>
+                        </p>
+                        <p v-if="activeFieldErrors.reused_attachments" role="alert" class="text-sm text-red-700">
+                            {{ activeFieldErrors.reused_attachments }} <button type="button" class="font-semibold underline" @click="loadDocuments">Refresh saved scans</button>
+                        </p>
+                        <Attachments
+                            v-if="!loadingDocuments && !documentError"
+                            v-model="files"
+                            v-model:reused="reusedDocuments"
+                            filing
+                            :saved="savedDocuments"
+                            :requirements="requiredAttachments"
+                            :errors="activeFieldErrors"
+                            :max-name-length="191"
+                            :max-files="attachmentLimits.files"
+                            :max-total-megabytes="attachmentLimits.totalMegabytes"
+                            @preview="previewSaved"
+                            @preview-file="previewQueued"
+                            @removed="preview?.close()"
+                        />
                     </fieldset>
-                    <fieldset v-if="includesSubstitution && renewalDetails" class="space-y-3 rounded-xl border border-brand-100 p-4">
-                        <legend class="px-1 text-sm font-semibold text-slate-800">Replacement unit</legend>
-                        <Field v-if="previousVehicleOptions.length" v-model="substitutionFields.previous_vehicle_id" name="substitution_details.previous_vehicle_id" label="Unit to replace" :options="previousVehicleOptions" :errors="activeFieldErrors" required />
-                        <p v-else class="text-sm text-slate-600">No current unit is recorded for this franchise.</p>
-                        <p v-if="activeFieldErrors.substitution_details" role="alert" class="text-sm text-red-600">{{ activeFieldErrors.substitution_details }}</p>
-                        <div class="grid gap-3 sm:grid-cols-2">
-                            <Field v-for="field in replacementFields" :key="field.key" v-model="substitutionFields[field.key]" :name="`substitution_details.${field.key}`" :label="field.label" :errors="activeFieldErrors" :required="!field.optional" />
-                        </div>
-                    </fieldset>
-                    <ReportFields v-model="reportFields[selectedType.value]" prefix="filing-report" :errors="activeFieldErrors" />
-                    <p v-if="loadingDocuments" role="status" class="text-sm text-slate-600">Loading documents…</p>
-                    <p v-else-if="documentError" role="alert" class="text-sm text-red-700">
-                        {{ documentError }} <button type="button" class="font-semibold underline" @click="loadDocuments">Retry</button>
-                    </p>
-                    <p v-if="activeFieldErrors.reused_attachments" role="alert" class="text-sm text-red-700">
-                        {{ activeFieldErrors.reused_attachments }} <button type="button" class="font-semibold underline" @click="loadDocuments">Refresh saved scans</button>
-                    </p>
-                    <Attachments
-                        v-if="!loadingDocuments && !documentError"
-                        v-model="files"
-                        v-model:reused="reusedDocuments"
-                        filing
-                        :saved="savedDocuments"
-                        :requirements="requiredAttachments"
-                        :errors="activeFieldErrors"
-                        :max-name-length="191"
-                        :max-files="attachmentLimits.files"
-                        :max-total-megabytes="attachmentLimits.totalMegabytes"
-                        @preview="previewSaved"
-                        @preview-file="previewQueued"
-                        @removed="preview?.close()"
-                    />
-                </fieldset>
-                <aside ref="previewPanel" aria-label="Attachment preview" class="min-w-0 self-start lg:sticky lg:top-4">
-                    <DocumentPreview ref="preview" inline expandable @visibility-change="previewVisible = $event" />
+                </div>
+                <aside ref="previewPanel" aria-label="Attachment preview" class="flex min-h-0 min-w-0 flex-col" :class="previewVisible && 'h-[calc(100dvh-4rem)] lg:h-auto'">
+                    <DocumentPreview ref="preview" inline expandable fill-height @visibility-change="previewVisible = $event" />
                     <div v-if="!previewVisible" class="rounded-xl border border-dashed border-brand-200 bg-slate-50 p-6 text-sm text-slate-600">
                         Select a saved or newly scanned document to preview it here.
                     </div>
                 </aside>
                 </div>
-                <footer class="flex flex-wrap justify-end gap-2 border-t border-brand-100 bg-slate-50 px-5 py-4 sm:px-6">
+                <footer class="flex shrink-0 flex-wrap justify-end gap-2 border-t border-brand-100 bg-slate-50 px-5 py-4 sm:px-6">
                     <button type="button" :disabled="saving" class="admin-page-button" @click="goToStep(step - 1)">Back</button>
                     <button type="submit" :disabled="saving || loadingDocuments || Boolean(documentError) || (needsFilingDetails && !renewalDetails)" class="admin-primary-button">
                         {{ saving ? 'Saving...' : 'Submit transaction' }}

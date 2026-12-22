@@ -110,7 +110,7 @@ onBeforeUnmount(close)
             v-show="!inline || active"
             ref="dialog"
             :aria-labelledby="titleId"
-            :class="inline ? ['rounded-xl border border-brand-100 bg-slate-50 p-3 sm:p-4', fillHeight && 'md:flex md:min-h-0 md:flex-1 md:flex-col'] : 'fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-y-auto rounded-xl bg-white p-4 shadow-xl backdrop:bg-black/50 sm:p-5'"
+            :class="inline ? ['rounded-xl border border-brand-100 bg-slate-50 p-3 sm:p-4', fillHeight && 'flex min-h-0 flex-1 flex-col'] : 'fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-y-auto rounded-xl bg-white p-4 shadow-xl backdrop:bg-black/50 sm:p-5'"
             @cancel.prevent="close"
         >
             <div class="mb-3 flex shrink-0 items-center justify-between gap-3">
@@ -126,7 +126,10 @@ onBeforeUnmount(close)
                         <Download aria-hidden="true" class="h-4 w-4" /> {{ mimeType === 'application/pdf' ? 'Download PDF' : 'Download image' }}
                     </a>
                 </div>
-                <iframe v-if="mimeType === 'application/pdf'" :src="url" :title="title" class="w-full rounded-lg border border-brand-100 bg-white" :class="inline ? ['h-[min(60dvh,36rem)]', fillHeight && 'md:h-auto md:min-h-0 md:flex-1'] : 'h-[min(70dvh,52rem)]'"></iframe>
+                <iframe v-if="mimeType === 'application/pdf'" :src="url" :title="title" class="w-full rounded-lg border border-brand-100 bg-white" :class="inline && fillHeight ? 'min-h-0 flex-1' : inline ? 'h-[min(60dvh,36rem)]' : 'h-[min(70dvh,52rem)]'"></iframe>
+                <div v-else-if="inline && fillHeight" class="flex min-h-0 flex-1 items-center justify-center">
+                    <img :src="url" :alt="title" class="max-h-full max-w-full object-contain" />
+                </div>
                 <img v-else :src="url" :alt="title" class="mx-auto max-w-full object-contain" :class="inline ? 'max-h-[60dvh]' : 'max-h-[70dvh]'" />
             </template>
             <p v-else-if="errorMessage" role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ errorMessage }}</p>
