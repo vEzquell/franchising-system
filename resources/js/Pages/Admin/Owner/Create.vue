@@ -28,14 +28,13 @@ const form = reactive({ first_name: '', middle_name: '', last_name: '', suffix: 
 const title = computed(() => props.assignOnly ? 'Assign Franchise' : props.owner ? 'Edit Owner' : 'Add Owner')
 const page = usePage()
 const can = permission => page.props.auth?.isSuperAdmin || page.props.auth?.permissions?.includes(permission)
-const canSelectRoute = computed(() => can('view franchise'))
-const canLinkVehicle = computed(() => canSelectRoute.value || (!props.assignOnly && can('add vehicle')))
+const canLinkVehicleAndRoute = computed(() => can('view franchise') || (!props.assignOnly && can('add vehicle')))
 const canAddAttachments = computed(() => can('view ownerships'))
 const wizard = computed(() => props.assignOnly || (props.withFranchise && !props.owner))
 const steps = computed(() => [
     ...(props.assignOnly ? [] : [{ id: 'owner', label: 'Owner' }]),
     ...(wizard.value ? [{ id: 'franchise', label: 'Franchise' }] : []),
-    ...(wizard.value && canLinkVehicle.value ? [{ id: 'vehicle', label: canSelectRoute.value ? 'Vehicle & route' : 'Vehicle' }] : []),
+    ...(wizard.value && canLinkVehicleAndRoute.value ? [{ id: 'vehicle', label: 'Vehicle & route' }] : []),
     ...(wizard.value && canAddAttachments.value ? [{ id: 'attachments', label: 'Attachments' }] : []),
 ])
 const step = ref(0)
@@ -118,7 +117,7 @@ watch(franchise, selected => {
     loadingOptions.value = false
     optionsError.value = false
     files.value = []
-    if (selected && canLinkVehicle.value) loadOptions()
+    if (selected && canLinkVehicleAndRoute.value) loadOptions()
 })
 
 watch(open, async value => {
@@ -180,9 +179,11 @@ async function save(withAssignment) {
             payload.append('franchise_id', franchise.value.id)
             addValue('started_at', startedAt.value)
             payload.append('expiration_date', expirationDate.value)
-            if (canSelectRoute.value && linerId.value !== currentLinerId.value) addValue('liner_id', linerId.value)
-            if (canLinkVehicle.value && linkVehicle.value && !currentVehicle.value) {
-                Object.entries(vehicle.value).forEach(([key, value]) => addValue(`vehicle[${key}]`, value))
+            if (canLinkVehicleAndRoute.value) {
+                if (linerId.value !== currentLinerId.value) addValue('liner_id', linerId.value)
+                if (linkVehicle.value && !currentVehicle.value) {
+                    Object.entries(vehicle.value).forEach(([key, value]) => addValue(`vehicle[${key}]`, value))
+                }
             }
             if (canAddAttachments.value) files.value.forEach((item, index) => {
                 payload.append(`attachments[${index}][file]`, item.file)
@@ -268,8 +269,8 @@ onBeforeUnmount(() => optionsRequest?.abort())
                         <p v-if="assignOnly" class="text-xs text-gray-500">Assign an unassigned franchise here. Use an ownership transfer for franchises with an existing owner.</p>
                     </template>
                     <template v-else-if="currentStep === 'vehicle'">
-                        <p v-if="loadingOptions" role="status" class="text-sm text-gray-600">Loading {{ canSelectRoute ? 'vehicle and route options' : 'vehicles' }}...</p>
-                            <p v-else-if="optionsError" role="alert" class="text-sm text-red-600">Unable to load {{ canSelectRoute ? 'vehicles and routes' : 'vehicles' }}. <button type="button" class="underline" @click="loadOptions">Retry</button></p>
+                        <p v-if="loadingOptions" role="status" class="text-sm text-gray-600">Loading vehicle and route options...</p>
+                        <p v-else-if="optionsError" role="alert" class="text-sm text-red-600">Unable to load vehicles and routes. <button type="button" class="underline" @click="loadOptions">Retry</button></p>
                         <template v-else>
                             <div v-if="currentVehicle" class="rounded-lg border border-brand-100 bg-brand-50 p-3 text-sm text-slate-700">
                                 <p class="font-semibold text-brand-900">Current vehicle</p>
@@ -281,7 +282,7 @@ onBeforeUnmount(() => optionsRequest?.abort())
                                 <VehicleForm v-if="linkVehicle" v-model="vehicle" :vehicles="vehicles" :errors="errors" :editable="false" />
                             </template>
                             <p v-if="errors.vehicle || ((vehicle.mode === 'new' || currentVehicle) && errors['vehicle.id'])" role="alert" class="text-sm text-red-600">{{ errors.vehicle || errors['vehicle.id'] }}</p>
-                            <div v-if="canSelectRoute">
+                            <div>
                                 <label for="setup-franchise-route" class="mb-2 block text-sm font-medium">Route / liner</label>
                                 <select id="setup-franchise-route" v-model="linerId" :aria-invalid="!!errors.liner_id" class="w-full rounded-lg border border-brand-300 bg-white px-3 py-2.5 text-sm">
                                     <option value="">{{ currentLinerId ? 'Keep current route' : 'No route selected' }}</option>

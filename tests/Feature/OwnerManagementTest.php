@@ -266,24 +266,26 @@ test('owner setup honors permissions for route, vehicle and attachment changes',
     $this->postJson($url, $data)->assertCreated();
 })->with(['new owner' => [false], 'existing owner' => [true]]);
 
-test('add vehicle permission lets owner staff link a vehicle while creating an owner', function () {
+test('add vehicle permission lets owner staff link a vehicle and route while creating an owner', function () {
     $this->seed(VehiclePermissionSeeder::class);
     $this->staff->givePermissionTo('add vehicle');
     $liner = Liner::create(['name' => 'Central Liner', 'route' => 'Central Terminal']);
     $franchise = Franchise::create([
-        'franchise_number' => 'F-VEHICLE-PERMISSION', 'liner_id' => $liner->id, 'date_issued' => today()->subMonth()->toDateString(),
+        'franchise_number' => 'F-VEHICLE-PERMISSION', 'date_issued' => today()->subMonth()->toDateString(),
     ]);
     $data = [
         'first_name' => 'Ana', 'last_name' => 'Cruz', 'franchise_id' => $franchise->id,
         'expiration_date' => today()->addYear()->toDateString(),
+        'liner_id' => $liner->id,
         'vehicle' => ['mode' => 'new', 'make_type' => 'Motorcycle', 'mv_file_no' => 'MV-OWNER-001'],
     ];
 
     $this->actingAs($this->staff)->getJson(route('owners.franchises.setup-options', $franchise))->assertOk()
-        ->assertJsonPath('current_vehicle', null)->assertJsonPath('liner_id', null)->assertJsonCount(0, 'liners');
+        ->assertJsonPath('current_vehicle', null)->assertJsonPath('liners.0.route', 'Central Terminal');
     $this->postJson(route('owners.store'), $data)->assertCreated();
 
     $this->assertDatabaseHas('franchise_ownerships', ['franchise_id' => $franchise->id, 'franchise_owner_id' => FranchiseOwner::sole()->id]);
+    $this->assertDatabaseHas('franchises', ['id' => $franchise->id, 'liner_id' => $liner->id]);
     expect($franchise->vehicleAssignments()->sole()->vehicle->mv_file_no)->toBe('MV-OWNER-001');
 });
 
@@ -299,7 +301,9 @@ test('add vehicle permission still requires the relevant permissions for other o
     $newOwner = [...$data, 'first_name' => 'Maria', 'last_name' => 'Cruz'];
 
     $this->actingAs($this->staff)->postJson(route('owners.franchises.store', $existingOwner), $data)->assertForbidden();
-    $this->postJson(route('owners.store'), [...$newOwner, 'liner_id' => 1])->assertForbidden();
+    $this->postJson(route('owners.franchises.store', $existingOwner), [
+        'franchise_id' => $franchise->id, 'expiration_date' => $data['expiration_date'], 'liner_id' => 1,
+    ])->assertForbidden();
     $this->postJson(route('owners.store'), [...$newOwner, 'attachments' => []])->assertForbidden();
 
     $this->assertDatabaseCount('franchise_owners', 1);

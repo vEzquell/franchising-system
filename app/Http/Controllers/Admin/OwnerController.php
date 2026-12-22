@@ -68,16 +68,14 @@ class OwnerController extends Controller
 
     public function setupOptions(Request $request, Franchise $franchise): JsonResponse
     {
-        $user = $request->user();
-        $canViewFranchise = $user->can('view franchise');
-        abort_unless($canViewFranchise || $user->can('add vehicle'), 403);
+        abort_unless($request->user()->canAny(['view franchise', 'add vehicle']), 403);
 
         return response()->json([
             'current_vehicle' => $franchise->vehicleAssignments()->current()->with('vehicle')
                 ->latest('started_at')->orderByDesc('id')->first()?->vehicle,
             'vehicles' => Vehicle::query()->orderBy('id')->get(['id', 'make_type', 'plate_number', 'motor_number', 'chassis_number', 'mv_file_no']),
-            'liner_id' => $canViewFranchise ? $franchise->liner_id : null,
-            'liners' => $canViewFranchise ? Liner::query()->orderBy('name')->get(['id', 'name', 'route']) : [],
+            'liner_id' => $franchise->liner_id,
+            'liners' => Liner::query()->orderBy('name')->get(['id', 'name', 'route']),
         ]);
     }
 
