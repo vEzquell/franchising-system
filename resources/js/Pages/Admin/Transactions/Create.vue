@@ -9,6 +9,7 @@
     import FilingAmendment from './FilingAmendment.vue'
     import Field from './Field.vue'
     import DocumentPreview from '../Ownership/DocumentPreview.vue'
+    import { preferredAttachment } from './attachmentPreview'
     import { transactionTypes } from './transactionTypes'
 
     const open = defineModel('open', { type: Boolean, default: false })
@@ -139,10 +140,18 @@
         previewPanel.value?.scrollIntoView({ block: 'start' })
     }
 
-    function previewSaved(attachment) {
+    function previewSaved(attachment, reveal = true) {
         preview.value?.show(franchise.value.id, [attachment], attachment)
-        revealPreview()
+        if (reveal) revealPreview()
     }
+
+    watch([preview, savedDocuments], ([panel, saved]) => {
+        if (!panel || !open.value) return
+
+        const available = requiredAttachments.value.filter(requirement => saved[requirement.key])
+        const first = preferredAttachment(available, requirement => requirement.key)
+        if (first) previewSaved(saved[first.key], false)
+    }, { flush: 'post' })
 
     function previewQueued(item) {
         preview.value?.showFile(item.file, item.document_name)

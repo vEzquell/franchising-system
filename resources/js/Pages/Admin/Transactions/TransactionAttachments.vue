@@ -4,6 +4,7 @@ import { Download, Eye, Files, ScanLine } from 'lucide-vue-next'
 import DocumentPreview from '../Ownership/DocumentPreview.vue'
 import ScannerCapture from './ScannerCapture.vue'
 import Attachments from './Attachments.vue'
+import { preferredAttachment } from './attachmentPreview'
 
 const props = defineProps({
     transactionId: { type: String, required: true },
@@ -61,7 +62,10 @@ function addUpload(event, attachment) {
     event.target.value = ''
 }
 
-onMounted(() => showPreview())
+onMounted(() => {
+    const first = preferredAttachment(props.attachments, attachment => attachment.document_key)
+    if (first) showPreview(first)
+})
 </script>
 
 <template>
