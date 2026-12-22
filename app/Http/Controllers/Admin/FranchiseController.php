@@ -81,6 +81,7 @@ class FranchiseController extends Controller
             'can_view_ownerships' => $showDocuments,
             'can_view_supporting_documents' => $request->user()->can('view transactions'),
             'can_edit_franchise' => $canEditFranchise,
+            'can_update_vehicle' => $request->user()->can('update vehicle'),
             'can_edit_owner' => $canEditFranchise && $canViewOwners,
             'default_attachment_id' => $defaultAttachment ? $references->encrypt($defaultAttachment->getTable(), $defaultAttachment->id) : null,
         ])->header('Cache-Control', 'private, no-store');

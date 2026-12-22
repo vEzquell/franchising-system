@@ -335,7 +335,7 @@ onBeforeUnmount(() => {
                                         {{ vehicle.plate_number }}
                                     </span>
                                     <button
-                                        v-if="details.can_edit_franchise"
+                                        v-if="details.can_update_vehicle"
                                         type="button"
                                         aria-label="Edit current vehicle"
                                         class="inline-flex items-center gap-1.5 rounded-lg border border-brand-100 bg-brand-50 px-2.5 py-1.5 text-xs font-semibold text-brand-900 hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-600"

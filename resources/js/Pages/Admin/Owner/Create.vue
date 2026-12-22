@@ -28,7 +28,7 @@ const form = reactive({ first_name: '', middle_name: '', last_name: '', suffix: 
 const title = computed(() => props.assignOnly ? 'Assign Franchise' : props.owner ? 'Edit Owner' : 'Add Owner')
 const page = usePage()
 const can = permission => page.props.auth?.isSuperAdmin || page.props.auth?.permissions?.includes(permission)
-const canLinkVehicleAndRoute = computed(() => can('view franchise') || (!props.assignOnly && can('add vehicle')))
+const canLinkVehicleAndRoute = computed(() => can('add vehicle'))
 const canAddAttachments = computed(() => can('view ownerships'))
 const wizard = computed(() => props.assignOnly || (props.withFranchise && !props.owner))
 const steps = computed(() => [

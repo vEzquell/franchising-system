@@ -461,6 +461,8 @@ class FranchiseTransactionService
         }
 
         if ($vehicleFields !== []) {
+            abort_unless($creator->can('update vehicle'), 403);
+
             $vehicleId = app(RecordReference::class)->validatedId('vehicles', $details['vehicle_id'] ?? null, "{$field}.vehicle_id");
             app(VehicleService::class)->fillMissingForRenewal($franchise, $vehicleId, $vehicleFields, $field);
         }

@@ -216,7 +216,7 @@ test('assignment saves franchise expiration and rejects invalid dates without pa
 
 test('owner setup links a franchise, vehicle, route and ownership documents in one submission', function (bool $existingOwner) {
     Storage::fake('local');
-    $this->staff->givePermissionTo(Permission::create(['name' => 'view franchise', 'guard_name' => 'web']));
+    $this->staff->givePermissionTo(Permission::findOrCreate('add vehicle', 'web'));
     $this->staff->givePermissionTo(Permission::create(['name' => 'view ownerships', 'guard_name' => 'web']));
     $issuedAt = today()->subMonth()->toDateString();
     $franchise = Franchise::create(['franchise_number' => 'F-SETUP', 'date_issued' => $issuedAt]);
@@ -252,6 +252,7 @@ test('owner setup links a franchise, vehicle, route and ownership documents in o
 })->with(['new owner' => [false], 'existing owner' => [true]]);
 
 test('owner setup honors permissions for route, vehicle and attachment changes', function (bool $existingOwner) {
+    $this->staff->givePermissionTo(Permission::findOrCreate('view franchise', 'web'));
     $franchise = Franchise::create(['franchise_number' => 'F-PERMISSION']);
     $ownerDetails = ['first_name' => 'Ana', 'last_name' => 'Cruz'];
     $owner = $existingOwner ? FranchiseOwner::create($ownerDetails) : null;
@@ -289,31 +290,27 @@ test('add vehicle permission lets owner staff link a vehicle and route while cre
     expect($franchise->vehicleAssignments()->sole()->vehicle->mv_file_no)->toBe('MV-OWNER-001');
 });
 
-test('add vehicle permission still requires the relevant permissions for other owner setup actions', function () {
+test('add vehicle permission does not grant owner access or attachment uploads', function () {
     $this->seed(VehiclePermissionSeeder::class);
     $this->staff->givePermissionTo('add vehicle');
-    $existingOwner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
     $franchise = Franchise::create(['franchise_number' => 'F-VEHICLE-ONLY']);
     $data = [
-        'franchise_id' => $franchise->id, 'expiration_date' => today()->addYear()->toDateString(),
+        'first_name' => 'Maria', 'last_name' => 'Cruz', 'franchise_id' => $franchise->id, 'expiration_date' => today()->addYear()->toDateString(),
         'vehicle' => ['mode' => 'new', 'make_type' => 'Motorcycle', 'plate_number' => 'OWNER-001'],
     ];
-    $newOwner = [...$data, 'first_name' => 'Maria', 'last_name' => 'Cruz'];
+    $this->actingAs($this->staff)->postJson(route('owners.store'), [...$data, 'attachments' => []])->assertForbidden();
+    $this->staff->revokePermissionTo('view owners');
+    $this->getJson(route('owners.franchises.setup-options', $franchise))->assertForbidden();
+    $this->postJson(route('owners.store'), $data)->assertForbidden();
 
-    $this->actingAs($this->staff)->postJson(route('owners.franchises.store', $existingOwner), $data)->assertForbidden();
-    $this->postJson(route('owners.franchises.store', $existingOwner), [
-        'franchise_id' => $franchise->id, 'expiration_date' => $data['expiration_date'], 'liner_id' => 1,
-    ])->assertForbidden();
-    $this->postJson(route('owners.store'), [...$newOwner, 'attachments' => []])->assertForbidden();
-
-    $this->assertDatabaseCount('franchise_owners', 1);
+    $this->assertDatabaseCount('franchise_owners', 0);
     $this->assertDatabaseCount('franchise_ownerships', 0);
     $this->assertDatabaseCount('vehicles', 0);
 });
 
 test('an attachment failure rolls back the owner setup and removes uploaded files', function (bool $existingOwner) {
     Storage::fake('local');
-    $this->staff->givePermissionTo(Permission::create(['name' => 'view franchise', 'guard_name' => 'web']));
+    $this->staff->givePermissionTo(Permission::findOrCreate('add vehicle', 'web'));
     $this->staff->givePermissionTo(Permission::create(['name' => 'view ownerships', 'guard_name' => 'web']));
     $franchise = Franchise::create(['franchise_number' => 'F-ROLLBACK']);
     $liner = Liner::create(['name' => 'West Liner', 'route' => 'West Terminal']);

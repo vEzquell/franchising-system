@@ -28,7 +28,7 @@ const editButtonClass = 'inline-flex shrink-0 items-center gap-1 rounded-lg px-2
 
 function canFillVehicleField(name, vehicle) {
     return (name === 'plate_number' || name === 'mv_file_no')
-        && props.details.can_edit_missing && props.details.vehicles.length === 1 && !vehicle[name]?.trim()
+        && props.details.can_update_vehicle && props.details.vehicles.length === 1 && !vehicle[name]?.trim()
 }
 
 function editFranchise() {
@@ -127,7 +127,7 @@ function editVehicle(vehicle) {
             <div v-for="vehicle in details.vehicles" :key="vehicle.id" class="space-y-2">
                 <div class="flex items-center justify-between gap-3">
                     <h4 class="font-semibold text-slate-800">Current vehicle</h4>
-                    <button v-if="details.can_edit_franchise && vehicle.edit_id" type="button" :class="editButtonClass" :disabled="disabled" :aria-label="`Edit vehicle ${vehicle.plate_number || vehicle.make_type}`" @click="editVehicle(vehicle)">
+                    <button v-if="details.can_update_vehicle && vehicle.edit_id" type="button" :class="editButtonClass" :disabled="disabled" :aria-label="`Edit vehicle ${vehicle.plate_number || vehicle.make_type}`" @click="editVehicle(vehicle)">
                         <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
                     </button>
                 </div>

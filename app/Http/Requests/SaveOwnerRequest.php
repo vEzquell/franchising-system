@@ -12,10 +12,9 @@ class SaveOwnerRequest extends FormRequest
     public function authorize(): bool
     {
         $user = $this->user();
-        $canLinkVehicleAndRoute = $user->can('view franchise') || ($this->routeIs('owners.store') && $user->can('add vehicle'));
 
         return $user->can('view owners') && (! $this->routeIs('owners.store', 'owners.franchises.store') || (
-            (! $this->hasAny(['vehicle', 'liner_id']) || $canLinkVehicleAndRoute)
+            (! $this->hasAny(['vehicle', 'liner_id']) || $user->can('add vehicle'))
             && (! $this->has('attachments') || $user->can('view ownerships'))
         ));
     }

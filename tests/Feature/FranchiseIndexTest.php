@@ -133,11 +133,17 @@ test('vehicle corrections target only a current assignment and preserve the assi
     $data = ['make_type' => 'Yamaha Mio', 'plate_number' => 'NEW', 'motor_number' => 'ENGINE', 'chassis_number' => 'CHASSIS'];
 
     $this->patchJson($url, $data)->assertUnauthorized();
-    $this->actingAs($this->viewer)->getJson($detailsUrl)->assertOk()->assertJsonPath('can_edit_franchise', false);
+    $this->actingAs($this->viewer)->getJson($detailsUrl)->assertOk()->assertJsonPath('can_update_vehicle', false);
     $this->patchJson($url, $data)->assertForbidden();
     $this->viewer->givePermissionTo(Permission::create(['name' => 'edit franchise', 'guard_name' => 'web']));
+    $this->getJson($detailsUrl)->assertOk()->assertJsonPath('can_update_vehicle', false);
+    $this->patchJson($url, $data)->assertForbidden();
+
+    $this->viewer->revokePermissionTo('edit franchise');
+    $this->viewer->givePermissionTo(Permission::findOrCreate('update vehicle', 'web'));
     $this->getJson($detailsUrl)->assertOk()
-        ->assertJsonPath('can_edit_franchise', true)
+        ->assertJsonPath('can_edit_franchise', false)
+        ->assertJsonPath('can_update_vehicle', true)
         ->assertJsonPath('can_edit_owner', false);
     $this->patchJson(protectedRecordRoute('franchise.details.vehicle.update', [$franchise, $pastVehicle->id]), $data)->assertNotFound();
     $this->patchJson(protectedRecordRoute('franchise.details.vehicle.update', [$franchise, $otherVehicle->id]), $data)->assertNotFound();

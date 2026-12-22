@@ -293,9 +293,9 @@
         Object.entries(reportFields.value[selectedType.value.value]).forEach(([field, value]) => {
             payload.append(`${prefix}[${field}]`, value)
         })
-        if (includesRenewal.value && renewalDetails.value.can_edit_missing) {
+        if (includesRenewal.value) {
             const { ttfo_number, plate_number, mv_file_no } = renewalFields.value
-            const currentVehicle = renewalDetails.value.vehicles.length === 1 ? renewalDetails.value.vehicles[0] : null
+            const currentVehicle = renewalDetails.value.can_update_vehicle && renewalDetails.value.vehicles.length === 1 ? renewalDetails.value.vehicles[0] : null
             const fields = {
                 ttfo_number: renewalDetails.value.can_edit_franchise && !renewalDetails.value.franchise.ttfo_number?.trim() ? ttfo_number.trim() : '',
                 plate_number: currentVehicle && !currentVehicle.plate_number?.trim() ? plate_number.trim() : '',

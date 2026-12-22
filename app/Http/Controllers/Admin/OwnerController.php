@@ -66,10 +66,8 @@ class OwnerController extends Controller
         return response()->json(['message' => 'Franchise assigned.'], 201);
     }
 
-    public function setupOptions(Request $request, Franchise $franchise): JsonResponse
+    public function setupOptions(Franchise $franchise): JsonResponse
     {
-        abort_unless($request->user()->canAny(['view franchise', 'add vehicle']), 403);
-
         return response()->json([
             'current_vehicle' => $franchise->vehicleAssignments()->current()->with('vehicle')
                 ->latest('started_at')->orderByDesc('id')->first()?->vehicle,

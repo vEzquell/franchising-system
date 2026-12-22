@@ -20,15 +20,17 @@ Route::get('/franchise/{franchise}/details/ownerships', [FranchiseController::cl
 Route::patch('/franchise/{franchise}/details/owners/{ownership}', [OwnerController::class, 'updateCurrent'])
     ->middleware(['can:view franchise', 'can:edit franchise', 'can:view owners'])->whereNumber('ownership')->name('franchise.details.owner.update');
 Route::patch('/franchise/{franchise}/details/vehicles/{vehicle}', [VehicleAssignmentController::class, 'updateCurrent'])
-    ->middleware(['can:view franchise', 'can:edit franchise'])->whereNumber('vehicle')->name('franchise.details.vehicle.update');
+    ->middleware(['can:view franchise', 'can:update vehicle'])->whereNumber('vehicle')->name('franchise.details.vehicle.update');
 Route::get('/franchise/{franchise}/transactions/options', [FranchiseTransactionController::class, 'options'])
     ->middleware('can:view franchise')->name('franchise.transactions.options');
 Route::post('/franchise/{franchise}/transactions', [FranchiseTransactionController::class, 'store'])
     ->middleware('can:view franchise')->name('franchise.transactions.store');
 Route::get('/franchise/{franchise}/transactions', [FranchiseController::class, 'transactions'])
     ->middleware('can:view franchise')->name('franchise.transactions');
-Route::get('/franchise/{franchise}/vehicles', [VehicleAssignmentController::class, 'options'])->middleware('can:view franchise')->name('franchise.vehicles');
-Route::post('/franchise/{franchise}/vehicles', [VehicleAssignmentController::class, 'store'])->middleware('can:view franchise')->name('franchise.vehicles.store');
+Route::middleware(['can:view franchise', 'can:add vehicle'])->group(function () {
+    Route::get('/franchise/{franchise}/vehicles', [VehicleAssignmentController::class, 'options'])->name('franchise.vehicles');
+    Route::post('/franchise/{franchise}/vehicles', [VehicleAssignmentController::class, 'store'])->name('franchise.vehicles.store');
+});
 Route::get('/franchise/{franchise}/liner', [FranchiseController::class, 'linerOptions'])
     ->middleware('can:view franchise')->name('franchise.liner');
 Route::patch('/franchise/{franchise}/liner', [FranchiseController::class, 'updateLiner'])

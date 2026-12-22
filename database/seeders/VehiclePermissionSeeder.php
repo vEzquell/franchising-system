@@ -10,5 +10,6 @@ class VehiclePermissionSeeder extends Seeder
     public function run(): void
     {
         Permission::findOrCreate('add vehicle', 'web');
+        Permission::findOrCreate('update vehicle', 'web');
     }
 }

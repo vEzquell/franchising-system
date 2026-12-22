@@ -21,7 +21,7 @@ Route::get('/owners', [OwnerController::class, 'index'])->middleware('can:view o
 Route::get('/owners/name-matches', [OwnerController::class, 'nameMatches'])->middleware('can:view owners')->name('owners.name-matches');
 Route::get('/owners/franchises', [OwnerController::class, 'franchises'])->middleware('can:view owners')->name('owners.franchises');
 Route::get('/owners/franchises/{franchise}/setup-options', [OwnerController::class, 'setupOptions'])
-    ->middleware('can:view owners')->name('owners.franchises.setup-options');
+    ->middleware(['can:view owners', 'can:add vehicle'])->name('owners.franchises.setup-options');
 Route::get('/owners/{owner}/details', [OwnerController::class, 'details'])->middleware('can:view owners')->name('owners.details');
 Route::post('/owners/{owner}/franchises', [OwnerController::class, 'assignFranchise'])->middleware('can:view owners')->name('owners.franchises.store');
 Route::post('/owners', [OwnerController::class, 'store'])->middleware('can:view owners')->name('owners.store');

@@ -67,7 +67,8 @@ class FranchiseTransactionController extends Controller
                 ...($canEditRelatedRecords && $showOwnerContacts ? ['edit_id' => $ownership->id, 'started_at' => $ownership->started_at->toDateString()] : []),
             ])->values()->all();
         $filingVehicle = $transaction->filingVehicle;
-        $canEditFilingVehicle = $canEditRelatedRecords && $filingVehicle !== null
+        $canEditFilingVehicle = $canResubmit && $franchise !== null && $filingVehicle !== null
+            && $reviewer->can(['view franchise', 'update vehicle'])
             && $franchise->vehicleAssignments()->current()->where('vehicle_id', $filingVehicle->id)->exists();
         $transfer = $transaction->transfer_details;
         if ($transfer !== null && ! ($showOwnerContacts || $canProcess || $transaction->created_by === $reviewer->id)) {
@@ -435,6 +436,8 @@ class FranchiseTransactionController extends Controller
         $user = $request->user();
         $canViewFranchise = $user->can('view franchise');
         $canEditOwner = $canViewFranchise && $user->can('view owners');
+        $canAddVehicle = $canViewFranchise && $user->can('add vehicle');
+        $canUpdateVehicle = $canViewFranchise && $user->can('update vehicle');
         $ownerships = $franchises->currentOwnerships($franchise, $canEditOwner, false, false)
             ->filter(fn (FranchiseOwnership $ownership): bool => $ownership->owner !== null)->values();
         $withTrailingPeriod = static function (?string $value): ?string {
@@ -453,13 +456,13 @@ class FranchiseTransactionController extends Controller
             ->orderByDesc('started_at')->orderByDesc('id')->get()->pluck('vehicle')->filter()
             ->map(fn (Vehicle $vehicle): array => [
                 ...$this->references->serialize($vehicle),
-                ...($canViewFranchise ? ['edit_id' => $vehicle->id] : []),
+                ...($canUpdateVehicle ? ['edit_id' => $vehicle->id] : []),
             ])->values();
 
         return response()->json([
             'franchise' => [
                 ...$franchise->only(['franchise_number', 'status', 'recorded_status', 'date_issued', 'expiration_date', 'ttfo_number']),
-                ...($canViewFranchise && $vehicles->isEmpty() ? ['id' => $franchise->id] : []),
+                ...($canAddVehicle && $vehicles->isEmpty() ? ['id' => $franchise->id] : []),
             ],
             'owners' => $owners,
             ...($request->boolean('include_amendment') ? [
@@ -471,7 +474,7 @@ class FranchiseTransactionController extends Controller
                 'current_liner' => $franchise->liner?->only(['name', 'route']),
                 'liners' => $this->linerOptions(),
             ] : []),
-            'can_edit_missing' => $canViewFranchise,
+            'can_update_vehicle' => $canUpdateVehicle,
             'can_edit_franchise' => $canViewFranchise && $user->can('edit franchise'),
         ])->header('Cache-Control', 'private, no-store');
     }

@@ -18,6 +18,7 @@ beforeEach(function () {
     $this->staff = User::create(['name' => 'Staff', 'username' => 'vehicle-staff', 'password' => 'password']);
     $this->staff->givePermissionTo(Permission::create(['name' => 'view transactions', 'guard_name' => 'web']));
     $this->staff->givePermissionTo(Permission::create(['name' => 'view franchise', 'guard_name' => 'web']));
+    $this->staff->givePermissionTo(Permission::findOrCreate('add vehicle', 'web'));
     $this->franchise = Franchise::create(['franchise_number' => 'F-VEHICLE']);
     $this->owner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
     $this->actingAs($this->staff);
@@ -83,13 +84,19 @@ test('renewal filing can add and immediately show a missing current vehicle', fu
     $this->postJson($assignment, $data)->assertForbidden();
 
     $this->staff->givePermissionTo('view franchise');
+    $this->staff->revokePermissionTo('add vehicle');
+    $this->getJson($details)->assertOk()->assertJsonMissingPath('franchise.id');
+    $this->getJson(route('franchise.vehicles', $this->franchise))->assertForbidden();
+    $this->postJson($assignment, $data)->assertForbidden();
+
+    $this->staff->givePermissionTo('add vehicle');
     $this->getJson($details)->assertOk()->assertJsonCount(0, 'vehicles')->assertJsonPath('franchise.id', $this->franchise->id);
     $this->postJson($assignment, $data)->assertCreated();
 
     $vehicle = $this->franchise->vehicleAssignments()->current()->sole()->vehicle;
     $this->getJson($details)->assertOk()->assertJsonCount(1, 'vehicles')
         ->assertJsonPath('vehicles.0.id', referenceMatches($vehicle))
-        ->assertJsonPath('vehicles.0.edit_id', $vehicle->id)
+        ->assertJsonMissingPath('vehicles.0.edit_id')
         ->assertJsonPath('vehicles.0.plate_number', 'RENEW-001')
         ->assertJsonMissingPath('franchise.id');
     $this->assertDatabaseCount('franchise_transactions', 0);
