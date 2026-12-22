@@ -23,6 +23,7 @@ Route::middleware('can:view transactions')->prefix('transactions')->name('transa
     Route::patch('/batch-report/endorse', [FranchiseTransactionController::class, 'endorseBatch'])
         ->middleware('can:submit indorsement')->name('report.endorse');
 
+    Route::get('/batch-report/workbook', [FranchiseTransactionController::class, 'exportWorkbook'])->name('report.workbook');
     Route::get('/batch-report/{format}', [FranchiseTransactionController::class, 'exportReport'])
         ->whereIn('format', ['xlsx', 'pdf'])->name('report.export');
 

@@ -19,6 +19,18 @@ class TransactionReport
 
     public const BATCH_SIZE = 100;
 
+    private const array FILING_TYPE_LABELS = [
+        'transfer' => 'Transfer',
+        'renewal_transfer' => 'Renewal & Transfer',
+        'renewal_amendment' => 'Renewal & Amendment',
+        'renewal_substitution' => 'Renewal & Substitution',
+        'transfer_amendment' => 'Transfer & Amendment',
+        'transfer_substitution' => 'Transfer & Substitution',
+        'substitution_amendment' => 'Substitution & Amendment',
+        'renewal_subst_transfer' => 'Renewal, Substitution & Transfer',
+        'renewal_subst_amendment' => 'Renewal, Substitution & Amendment',
+    ];
+
     /** The caller keeps the first batch locked until its filings have been saved. */
     public function allocateBatch(string $type): int
     {
@@ -63,6 +75,9 @@ class TransactionReport
     public function types(): array
     {
         $options = array_column(TransactionType::options(), null, 'value');
+        foreach (self::FILING_TYPE_LABELS as $value => $label) {
+            $options[$value] = ['value' => $value, 'label' => $label, 'workflow' => 'general'];
+        }
         $historical = DB::table('transaction_batches')->groupBy('transaction_type')
             ->selectRaw('transaction_type, MAX(transaction_type_name) as label')->get();
         foreach ($historical as $type) {
@@ -112,7 +127,7 @@ class TransactionReport
         $batch = (clone $batches)->where('number', $number)->first();
         abort_if($batch === null && $number > 1, 404, 'This transaction batch does not exist.');
 
-        $transactions = $batch === null ? new Collection : $this->query($batch->id)->get();
+        $transactions = $batch === null ? new Collection : $this->query()->where('transaction_batch_id', $batch->id)->get();
         $submitted = $batch?->submitted_at !== null;
         $endorsed = $batch?->endorsed_at !== null;
 
@@ -148,7 +163,7 @@ class TransactionReport
     }
 
     /** @return Builder<FranchiseTransaction> */
-    private function query(int $batchId): Builder
+    private function query(): Builder
     {
         $owner = FranchiseOwnership::query()->onTimeline()
             ->select('franchise_owner_id')
@@ -158,7 +173,7 @@ class TransactionReport
             ->orderByDesc('started_at')->orderByDesc('id')->limit(1);
 
         return FranchiseTransaction::query()
-            ->select(['id', 'franchise_id', 'status', 'remarks', 'substitution_details', 'first_approved_at', 'second_approved_at'])
+            ->select(['franchise_transactions.id', 'franchise_id', 'status', 'remarks', 'substitution_details', 'first_approved_at', 'second_approved_at'])
             ->addSelect(['filing_owner_id' => $owner])->withFilingVehicleId()
             ->with([
                 'franchise:id,franchise_number,ttfo_number',
@@ -170,8 +185,23 @@ class TransactionReport
                 'vehicleDetails.owner:id,first_name,middle_name,last_name,suffix',
                 'vehicleDetails.vehicle:id,plate_number,mv_file_no',
             ])
-            ->where('transaction_batch_id', $batchId)
-            ->orderBy('id');
+            ->orderBy('franchise_transactions.id');
+    }
+
+    /** @return iterable<list<int|string>> */
+    public function workbookRows(string $type, string $status): iterable
+    {
+        $transactions = $this->query()
+            ->join('transaction_batches', 'transaction_batches.id', '=', 'franchise_transactions.transaction_batch_id')
+            ->where('transaction_batches.transaction_type', $type)
+            ->when($status !== '', fn (Builder $query) => $query->where('franchise_transactions.status', $status))
+            ->addSelect('transaction_batches.number as batch_number')
+            ->lazyById(250, 'franchise_transactions.id', 'id');
+
+        $number = 1;
+        foreach ($transactions as $transaction) {
+            yield [$number++, ...array_values($this->row($transaction)), (int) $transaction->batch_number];
+        }
     }
 
     /** @return array{name: string, sc_number: string, ttfo_number: string, plate_number: string, mv_file_number: string, remarks: string} */

@@ -30,6 +30,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -189,13 +190,7 @@ class FranchiseTransactionController extends Controller
         $filename = (Str::slug($batch['type_label']) ?: 'transactions').'-batch-'.$batch['current_page'].'.'.$format;
 
         if ($format === 'xlsx') {
-            $path = $export->excel($rows);
-            clearstatcache(true, $path);
-
-            return response()->download($path, $filename, [
-                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                'Cache-Control' => 'private, no-store',
-            ])->deleteFileAfterSend(true);
+            return $this->excelDownload($export->excel($rows), $filename);
         }
 
         $title = $batch['type_label'].' Transactions';
@@ -207,6 +202,23 @@ class FranchiseTransactionController extends Controller
             'Content-Disposition' => $disposition.'; filename="'.$filename.'"',
             'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    public function exportWorkbook(Request $request, TransactionReport $report, TransactionReportExport $export): BinaryFileResponse
+    {
+        $data = $request->validate(['status' => ['nullable', Rule::in(self::STATUSES)]]);
+
+        return $this->excelDownload($export->allTypesExcel($report, $data['status'] ?? ''), 'transaction-summary.xlsx');
+    }
+
+    private function excelDownload(string $path, string $filename): BinaryFileResponse
+    {
+        clearstatcache(true, $path);
+
+        return response()->download($path, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'private, no-store',
+        ])->deleteFileAfterSend(true);
     }
 
     /** @return array{type: string, batch?: int|numeric-string, status?: ?string} */

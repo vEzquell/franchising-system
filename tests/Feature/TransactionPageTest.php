@@ -235,6 +235,74 @@ test('transaction reports split each type into stable batches of 100 and export 
     $this->getJson(route('transactions.report.index', $filters))->assertOk()->assertJsonPath('report.batch_status', 'submitted');
 });
 
+test('the all-types Excel report counts and exports matching filings across batches', function () {
+    $franchise = Franchise::create(['franchise_number' => 'SC-ALL-REPORTS', 'ttfo_number' => '00-010']);
+    foreach ([
+        ['renewal', 1, 'approved', 'First renewal'],
+        ['renewal', 2, 'approved', 'Second renewal'],
+        ['renewal', 2, 'pending', 'Pending renewal'],
+        ['transfer', 1, 'approved', 'Approved transfer'],
+    ] as [$type, $number, $status, $remarks]) {
+        $batchId = DB::table('transaction_batches')->where(['transaction_type' => $type, 'number' => $number])->value('id')
+            ?? DB::table('transaction_batches')->insertGetId(['transaction_type' => $type, 'number' => $number]);
+        $franchise->transactions()->create([
+            'transaction_type' => $type, 'transaction_batch_id' => $batchId, 'date_filed' => today(),
+            'status' => $status, 'remarks' => $remarks,
+        ]);
+    }
+    DB::table('transaction_batches')->insert([
+        'transaction_type' => 'legacy_report', 'number' => 1,
+        'transaction_type_name' => 'Legacy / [archive]: document report name',
+    ]);
+    $url = route('transactions.report.workbook');
+    $this->getJson($url)->assertUnauthorized();
+    $viewer = User::create(['name' => 'Report viewer', 'username' => 'report-viewer', 'password' => 'password']);
+    $this->actingAs($viewer)->getJson($url)->assertForbidden();
+    $this->actingAs($this->staff)->getJson($url.'?status=invalid')->assertUnprocessable()->assertJsonValidationErrors('status');
+
+    $response = $this->get($url.'?status=approved&type=transfer&batch=1')
+        ->assertOk()->assertDownload('transaction-summary.xlsx');
+    $path = $response->baseResponse->getFile()->getPathname();
+    $archive = new ZipArchive;
+    expect($archive->open($path))->toBeTrue();
+    try {
+        $workbook = simplexml_load_string($archive->getFromName('xl/workbook.xml'));
+        $sheets = [];
+        foreach ($workbook->xpath('//*[local-name()="sheet"]') as $sheet) {
+            $sheets[(string) $sheet['name']] = (int) $sheet['sheetId'];
+        }
+        expect(array_key_first($sheets))->toBe('Summary');
+        expect($sheets)->toHaveKeys(['Renewal', 'Transfer', 'Amendment', 'Application']);
+        expect(count($sheets))->toBe(16);
+        foreach (array_keys($sheets) as $name) {
+            expect(mb_strlen($name))->toBeLessThanOrEqual(31);
+            expect($name)->not->toMatch('/[\[\]:*?\/\\\\]/');
+        }
+
+        $rows = function (string $name) use ($archive, $sheets): array {
+            $sheet = simplexml_load_string($archive->getFromName('xl/worksheets/sheet'.$sheets[$name].'.xml'));
+
+            return array_map(fn (SimpleXMLElement $row): array => array_map(
+                fn (SimpleXMLElement $cell): int|string => isset($cell->v) ? (int) $cell->v : (string) $cell->is->t,
+                $row->xpath('./*[local-name()="c"]'),
+            ), $sheet->xpath('//*[local-name()="row"]'));
+        };
+        $summary = array_column(array_slice($rows('Summary'), 1), 1, 0);
+        expect($summary)->toMatchArray(['Renewal' => 2, 'Transfer' => 1, 'Renewal & Substitution' => 0, 'Total' => 3]);
+        expect(array_key_last($summary))->toBe('Total');
+        expect($rows('Renewal'))->toBe([
+            ['No.', 'Name', 'SC No.', 'TTFO No.', 'Plate No.', 'MV File No.', 'Remarks', 'Batch'],
+            [1, '', 'SC-ALL-REPORTS', '00-010', '', '', 'First renewal', 1],
+            [2, '', 'SC-ALL-REPORTS', '00-010', '', '', 'Second renewal', 2],
+        ]);
+        expect($rows('Transfer')[1][6])->toBe('Approved transfer');
+        expect($rows('Amendment'))->toHaveCount(1);
+    } finally {
+        $archive->close();
+        unlink($path);
+    }
+});
+
 test('users with submit indorsement can submit a partial batch and later filings use the next batch', function () {
     $franchise = Franchise::create(['franchise_number' => 'SC-BATCH-SUBMIT']);
     $type = 'renewal';

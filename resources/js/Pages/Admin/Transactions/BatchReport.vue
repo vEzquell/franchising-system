@@ -90,6 +90,7 @@ async function updateBatch(action) {
 }
 
 const excelDownloadUrl = computed(() => route('transactions.report.export', { format: 'xlsx', ...filters.value }))
+const workbookDownloadUrl = computed(() => route('transactions.report.workbook', { status: status.value || undefined }))
 const pdfPreviewUrl = computed(() => route('transactions.report.export', { format: 'pdf', ...filters.value, preview: 1 }))
 
 function statusLabel(value) {
@@ -161,14 +162,15 @@ onBeforeUnmount(() => request?.abort())
                         </select>
                     </label>
                 </div>
-                <div v-if="previewExcel || report?.data.length" class="flex flex-wrap gap-2">
-                    <button type="button" class="admin-primary-button" :disabled="Boolean(batchAction)" @click="previewExcel = !previewExcel">
+                <div class="flex flex-wrap gap-2">
+                    <button v-if="previewExcel || report?.data.length" type="button" class="admin-primary-button" :disabled="Boolean(batchAction)" @click="previewExcel = !previewExcel">
                         <ArrowLeft v-if="previewExcel" aria-hidden="true" class="h-4 w-4" />
                         <Eye v-else aria-hidden="true" class="h-4 w-4" />
                         {{ previewExcel ? 'Back to batch report' : 'Preview Excel' }}
                     </button>
                     <a v-if="previewExcel && report?.data.length" :href="excelDownloadUrl" class="admin-page-button px-4 py-2.5 text-sm font-semibold"><Download aria-hidden="true" class="h-4 w-4" /> Download Excel</a>
-                    <a v-if="!previewExcel" :href="pdfPreviewUrl" target="_blank" rel="noopener" class="admin-page-button px-4 py-2.5 text-sm font-semibold"><Eye aria-hidden="true" class="h-4 w-4" /> Preview PDF</a>
+                    <a v-if="!previewExcel && report?.data.length" :href="pdfPreviewUrl" target="_blank" rel="noopener" class="admin-page-button px-4 py-2.5 text-sm font-semibold"><Eye aria-hidden="true" class="h-4 w-4" /> Preview PDF</a>
+                    <a :href="workbookDownloadUrl" class="admin-page-button px-4 py-2.5 text-sm font-semibold" title="All transaction types and batches for the selected filing status"><Download aria-hidden="true" class="h-4 w-4" /> Download Excel (all types)</a>
                 </div>
             </div>
 

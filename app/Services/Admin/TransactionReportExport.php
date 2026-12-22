@@ -11,44 +11,81 @@ class TransactionReportExport
 {
     private const SHEET_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 
+    private const RELATIONSHIP_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+    private const COLUMN_WIDTHS = [8, 32, 16, 18, 18, 23, 62];
+
     /** @param iterable<list<int|string>> $rows */
     public function excel(iterable $rows): string
+    {
+        return $this->workbook([['label' => 'Transactions', 'rows' => $rows]], false);
+    }
+
+    public function allTypesExcel(TransactionReport $report, string $status): string
+    {
+        $sheets = [];
+        foreach ($report->types() as $type) {
+            $sheets[] = ['label' => $type['label'], 'rows' => $report->workbookRows($type['value'], $status)];
+        }
+
+        return $this->workbook($sheets, true);
+    }
+
+    /** @param list<array{label: string, rows: iterable<list<int|string>>}> $sheets */
+    private function workbook(array $sheets, bool $withSummary): string
     {
         $path = tempnam(sys_get_temp_dir(), 'transaction-report-');
         if ($path === false) {
             throw new RuntimeException('Unable to prepare the report download.');
         }
 
+        $worksheetPaths = [];
         try {
             $archive = new ZipArchive;
             if ($archive->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
                 throw new RuntimeException('Unable to create the spreadsheet.');
             }
 
+            $names = $withSummary ? ['Summary'] : [];
+            $usedNames = ['summary' => true, 'history' => true];
+            $summary = [];
+            $headings = $withSummary ? [...TransactionReport::HEADINGS, 'Batch'] : TransactionReport::HEADINGS;
+            $widths = $withSummary ? [...self::COLUMN_WIDTHS, 12] : self::COLUMN_WIDTHS;
+            foreach ($sheets as $entry) {
+                $names[] = $this->sheetName($entry['label'], $usedNames);
+                $count = $this->worksheet($archive, count($names), $headings, $widths, $entry['rows'], $worksheetPaths);
+                if ($withSummary) {
+                    $summary[] = [$entry['label'], $count];
+                }
+            }
+            if ($withSummary) {
+                $summary[] = ['Total', array_sum(array_column($summary, 1))];
+                $this->worksheet($archive, 1, ['Transaction type', 'Total'], [68, 15], $summary, $worksheetPaths);
+            }
+
+            $sheetTypes = '';
+            $sheetElements = '';
+            $sheetRelationships = '';
+            foreach ($names as $index => $name) {
+                $number = $index + 1;
+                $escaped = htmlspecialchars($name, ENT_QUOTES | ENT_XML1 | ENT_SUBSTITUTE, 'UTF-8');
+                $sheetTypes .= '<Override PartName="/xl/worksheets/sheet'.$number.'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+                $sheetElements .= '<sheet name="'.$escaped.'" sheetId="'.$number.'" r:id="rId'.$number.'"/>';
+                $sheetRelationships .= '<Relationship Id="rId'.$number.'" Type="'.self::RELATIONSHIP_NS.'/worksheet" Target="worksheets/sheet'.$number.'.xml"/>';
+            }
+
             $parts = [
-                '[Content_Types].xml' => <<<'XML'
-                    <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-                        <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-                        <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-                        <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-                    </Types>
-                    XML,
+                '[Content_Types].xml' => '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                    .'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                    .'<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                    .$sheetTypes.'</Types>',
                 '_rels/.rels' => <<<'XML'
                     <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
                         <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
                     </Relationships>
                     XML,
-                'xl/workbook.xml' => <<<'XML'
-                    <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-                        <sheets><sheet name="Transactions" sheetId="1" r:id="rId1"/></sheets>
-                    </workbook>
-                    XML,
-                'xl/_rels/workbook.xml.rels' => <<<'XML'
-                    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-                        <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-                    </Relationships>
-                    XML,
-                'xl/worksheets/sheet1.xml' => $this->worksheet($rows),
+                'xl/workbook.xml' => '<workbook xmlns="'.self::SHEET_NS.'" xmlns:r="'.self::RELATIONSHIP_NS.'"><sheets>'.$sheetElements.'</sheets></workbook>',
+                'xl/_rels/workbook.xml.rels' => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'.$sheetRelationships.'</Relationships>',
             ];
 
             foreach ($parts as $name => $content) {
@@ -68,18 +105,49 @@ class TransactionReportExport
             }
 
             throw $exception;
+        } finally {
+            foreach ($worksheetPaths as $worksheetPath) {
+                unlink($worksheetPath);
+            }
         }
     }
 
-    /** @param iterable<list<int|string>> $rows */
-    private function worksheet(iterable $rows): string
+    /** @param array<string, true> $usedNames */
+    private function sheetName(string $label, array &$usedNames): string
     {
+        $label = preg_replace('/[\x00-\x1F\[\]:*?\/\\\\]/u', ' ', $label) ?? '';
+        $label = trim($label, " '") ?: 'Transactions';
+        $name = rtrim(mb_strimwidth($label, 0, 31), " '");
+        for ($number = 2; isset($usedNames[mb_strtolower($name)]); $number++) {
+            $suffix = ' ('.$number.')';
+            $name = rtrim(mb_strimwidth($label, 0, 31 - strlen($suffix)), " '").$suffix;
+        }
+        $usedNames[mb_strtolower($name)] = true;
+
+        return $name;
+    }
+
+    /**
+     * @param  list<string>  $headings
+     * @param  list<int>  $widths
+     * @param  iterable<list<int|string>>  $rows
+     * @param  list<string>  $worksheetPaths
+     */
+    private function worksheet(ZipArchive $archive, int $number, array $headings, array $widths, iterable $rows, array &$worksheetPaths): int
+    {
+        $path = tempnam(sys_get_temp_dir(), 'transaction-sheet-');
+        if ($path === false) {
+            throw new RuntimeException('Unable to prepare a worksheet.');
+        }
+        $worksheetPaths[] = $path;
         $sheet = new XMLWriter;
-        $sheet->openMemory();
+        if (! $sheet->openUri($path)) {
+            throw new RuntimeException('Unable to open a worksheet.');
+        }
         $sheet->startDocument('1.0', 'UTF-8');
         $sheet->startElementNS(null, 'worksheet', self::SHEET_NS);
         $sheet->startElement('cols');
-        foreach ([8, 32, 16, 18, 18, 23, 62] as $index => $width) {
+        foreach ($widths as $index => $width) {
             $sheet->startElement('col');
             $sheet->writeAttribute('min', (string) ($index + 1));
             $sheet->writeAttribute('max', (string) ($index + 1));
@@ -89,13 +157,20 @@ class TransactionReportExport
         }
         $sheet->endElement();
         $sheet->startElement('sheetData');
-        $this->worksheetRow($sheet, TransactionReport::HEADINGS);
+        $this->worksheetRow($sheet, $headings);
+        $count = 0;
         foreach ($rows as $row) {
             $this->worksheetRow($sheet, $row);
+            $count++;
         }
         $sheet->endDocument();
+        $sheet->flush();
+        unset($sheet);
+        if (! $archive->addFile($path, 'xl/worksheets/sheet'.$number.'.xml')) {
+            throw new RuntimeException('Unable to write the worksheet.');
+        }
 
-        return $sheet->outputMemory();
+        return $count;
     }
 
     /** @param list<int|string> $row */
