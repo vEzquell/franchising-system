@@ -6,6 +6,7 @@ use App\Models\FranchiseOwner;
 use App\Models\Liner;
 use App\Models\User;
 use App\Models\Vehicle;
+use Database\Seeders\VehiclePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -229,7 +230,7 @@ test('owner setup links a franchise, vehicle, route and ownership documents in o
     $this->post($url, [
         ...($owner ? [] : $ownerDetails), 'franchise_id' => $franchise->id,
         'expiration_date' => today()->addYear()->toDateString(), 'liner_id' => $liner->id,
-        'vehicle' => ['mode' => 'new', 'make_type' => 'Motorcycle', 'plate_number' => 'SET-001'],
+        'vehicle' => ['mode' => 'new', 'make_type' => 'Motorcycle', 'plate_number' => 'SET-001', 'mv_file_no' => 'MV-SET-001'],
         'attachments' => [['document_name' => 'Franchise certificate', 'file' => UploadedFile::fake()->create('certificate.pdf', 10, 'application/pdf')]],
     ], ['Accept' => 'application/json'])->assertCreated();
 
@@ -242,10 +243,12 @@ test('owner setup links a franchise, vehicle, route and ownership documents in o
     expect($ownership->started_at->toDateString())->toBe($issuedAt)
         ->and($assignment->started_at->toDateString())->toBe($issuedAt)
         ->and($assignment->vehicle->plate_number)->toBe('SET-001')
+        ->and($assignment->vehicle->mv_file_no)->toBe('MV-SET-001')
         ->and($franchise->fresh()->liner->is($liner))->toBeTrue();
     Storage::disk('local')->assertExists($attachment->path);
     $this->getJson(route('owners.franchises.setup-options', $franchise))->assertOk()
-        ->assertJsonPath('current_vehicle.id', $assignment->vehicle_id)->assertJsonPath('liner_id', $liner->id);
+        ->assertJsonPath('current_vehicle.id', $assignment->vehicle_id)
+        ->assertJsonPath('vehicles.0.mv_file_no', 'MV-SET-001')->assertJsonPath('liner_id', $liner->id);
 })->with(['new owner' => [false], 'existing owner' => [true]]);
 
 test('owner setup honors permissions for route, vehicle and attachment changes', function (bool $existingOwner) {
@@ -262,6 +265,47 @@ test('owner setup honors permissions for route, vehicle and attachment changes',
     $this->assertDatabaseCount('franchise_ownerships', 0);
     $this->postJson($url, $data)->assertCreated();
 })->with(['new owner' => [false], 'existing owner' => [true]]);
+
+test('add vehicle permission lets owner staff link a vehicle while creating an owner', function () {
+    $this->seed(VehiclePermissionSeeder::class);
+    $this->staff->givePermissionTo('add vehicle');
+    $liner = Liner::create(['name' => 'Central Liner', 'route' => 'Central Terminal']);
+    $franchise = Franchise::create([
+        'franchise_number' => 'F-VEHICLE-PERMISSION', 'liner_id' => $liner->id, 'date_issued' => today()->subMonth()->toDateString(),
+    ]);
+    $data = [
+        'first_name' => 'Ana', 'last_name' => 'Cruz', 'franchise_id' => $franchise->id,
+        'expiration_date' => today()->addYear()->toDateString(),
+        'vehicle' => ['mode' => 'new', 'make_type' => 'Motorcycle', 'mv_file_no' => 'MV-OWNER-001'],
+    ];
+
+    $this->actingAs($this->staff)->getJson(route('owners.franchises.setup-options', $franchise))->assertOk()
+        ->assertJsonPath('current_vehicle', null)->assertJsonPath('liner_id', null)->assertJsonCount(0, 'liners');
+    $this->postJson(route('owners.store'), $data)->assertCreated();
+
+    $this->assertDatabaseHas('franchise_ownerships', ['franchise_id' => $franchise->id, 'franchise_owner_id' => FranchiseOwner::sole()->id]);
+    expect($franchise->vehicleAssignments()->sole()->vehicle->mv_file_no)->toBe('MV-OWNER-001');
+});
+
+test('add vehicle permission still requires the relevant permissions for other owner setup actions', function () {
+    $this->seed(VehiclePermissionSeeder::class);
+    $this->staff->givePermissionTo('add vehicle');
+    $existingOwner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
+    $franchise = Franchise::create(['franchise_number' => 'F-VEHICLE-ONLY']);
+    $data = [
+        'franchise_id' => $franchise->id, 'expiration_date' => today()->addYear()->toDateString(),
+        'vehicle' => ['mode' => 'new', 'make_type' => 'Motorcycle', 'plate_number' => 'OWNER-001'],
+    ];
+    $newOwner = [...$data, 'first_name' => 'Maria', 'last_name' => 'Cruz'];
+
+    $this->actingAs($this->staff)->postJson(route('owners.franchises.store', $existingOwner), $data)->assertForbidden();
+    $this->postJson(route('owners.store'), [...$newOwner, 'liner_id' => 1])->assertForbidden();
+    $this->postJson(route('owners.store'), [...$newOwner, 'attachments' => []])->assertForbidden();
+
+    $this->assertDatabaseCount('franchise_owners', 1);
+    $this->assertDatabaseCount('franchise_ownerships', 0);
+    $this->assertDatabaseCount('vehicles', 0);
+});
 
 test('an attachment failure rolls back the owner setup and removes uploaded files', function (bool $existingOwner) {
     Storage::fake('local');

@@ -16,11 +16,12 @@ trait ValidatesVehicle
             'vehicle.id' => [Rule::requiredIf($this->input('vehicle.mode') === 'existing'), 'nullable', 'integer', 'exists:vehicles,id'],
             'vehicle.make_type' => [Rule::requiredIf($new), 'nullable', 'string', 'max:50'],
             'vehicle.plate_number' => [
-                ...($new ? ['required_without_all:vehicle.motor_number,vehicle.chassis_number'] : []),
+                ...($new ? ['required_without_all:vehicle.motor_number,vehicle.chassis_number,vehicle.mv_file_no'] : []),
                 'nullable', 'string', 'max:20',
             ],
             'vehicle.motor_number' => ['nullable', 'string', 'max:100'],
             'vehicle.chassis_number' => ['nullable', 'string', 'max:100'],
+            'vehicle.mv_file_no' => ['nullable', 'string', 'max:50'],
         ];
     }
 }

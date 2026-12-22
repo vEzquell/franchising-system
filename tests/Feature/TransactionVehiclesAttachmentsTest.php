@@ -96,7 +96,7 @@ test('renewal filing can add and immediately show a missing current vehicle', fu
 });
 
 test('new vehicles can share identifiers when any vehicle detail differs', function (array $changedDetails) {
-    $original = ['make_type' => 'Motorcycle', 'plate_number' => 'SHARED-001', 'motor_number' => 'M-001', 'chassis_number' => 'C-001'];
+    $original = ['make_type' => 'Motorcycle', 'plate_number' => 'SHARED-001', 'motor_number' => 'M-001', 'chassis_number' => 'C-001', 'mv_file_no' => 'MV-001'];
     Vehicle::create($original);
     $details = array_replace($original, $changedDetails);
 
@@ -111,6 +111,8 @@ test('new vehicles can share identifiers when any vehicle detail differs', funct
     'different plate' => [['plate_number' => 'SHARED-002']],
     'different motor' => [['motor_number' => 'M-002']],
     'different chassis' => [['chassis_number' => 'C-002']],
+    'different MV file number' => [['mv_file_no' => 'MV-002']],
+    'missing MV file number' => [['mv_file_no' => null]],
     'both identifiers changed' => [['motor_number' => 'M-002', 'chassis_number' => 'C-002']],
 ]);
 
@@ -130,9 +132,10 @@ test('identical vehicle details are rejected even when optional numbers are miss
     expect(fn () => Vehicle::create($details))
         ->toThrow(UniqueConstraintViolationException::class);
 })->with([
-    'all identifiers' => [['plate_number' => 'SHARED-001', 'motor_number' => 'M-001', 'chassis_number' => 'C-001']],
+    'all identifiers' => [['plate_number' => 'SHARED-001', 'motor_number' => 'M-001', 'chassis_number' => 'C-001', 'mv_file_no' => 'MV-001']],
     'plate only' => [['plate_number' => 'SHARED-001']],
     'chassis only' => [['chassis_number' => 'C-001']],
+    'MV file number only' => [['mv_file_no' => 'MV-001']],
 ]);
 
 test('vehicle assignment options return details for the current link only', function () {
