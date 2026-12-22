@@ -91,22 +91,18 @@
         return true
     }
 
-    async function addUpload(event, requirement = null) {
-        const selected = Array.from(event.target.files)
+    function addUpload(event, requirement = null) {
+        if (event.target.files.length) add(Array.from(event.target.files), requirement)
         event.target.value = ''
-        if (!selected.length) return
+    }
 
-        if (requirement && props.saveRequiredDocument) {
-            formError.value = ''
-            try {
-                await props.saveRequiredDocument(requirement, selected[0])
-            } catch (error) {
-                formError.value = error.message
-            }
-            return
+    function viewRequiredDocument(key) {
+        const queued = requiredFiles.value.get(key)
+        if (queued) {
+            emit('preview-file', queued.item)
+        } else if (props.saved[key]) {
+            emit('preview', props.saved[key])
         }
-
-        add(selected, requirement)
     }
 
     function addScan(selected) {
@@ -126,7 +122,6 @@
                 <h3 v-if="requirements.length" class="font-semibold text-brand-900">{{ correction ? 'Missing documents' : 'Required documents' }}</h3>
                 <button v-if="filing && canPreviewAll" type="button" class="admin-page-button ml-auto text-sm" @click="emit('preview-all')">Preview all attachments</button>
             </div>
-            <p v-if="savingDocument && !scanOpen" role="status" class="mt-2 text-sm text-slate-600">Saving document...</p>
             <ul v-if="requirements.length" class="mt-2 divide-y divide-brand-50">
                 <li v-for="requirement in requirements" :key="requirement.key" class="space-y-1 py-2">
                     <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
@@ -140,7 +135,8 @@
                             <p v-else-if="correction" class="text-xs text-slate-600">No file attached</p>
                         </div>
                         <div class="ml-auto flex shrink-0 items-center gap-2">
-                            <label v-if="correction || filing" class="admin-page-button h-9 w-24 cursor-pointer justify-center text-sm focus-within:ring-2 focus-within:ring-brand-600" :class="requiredActionsDisabled(requirement) && 'pointer-events-none opacity-50'">
+                            <button v-if="filing" type="button" class="admin-page-button h-9 w-24 justify-center text-sm" :disabled="!saved[requirement.key] && !requiredFiles.has(requirement.key)" :aria-label="`View ${requirement.label}`" @click="viewRequiredDocument(requirement.key)">View</button>
+                            <label v-else-if="correction" class="admin-page-button h-9 w-24 cursor-pointer justify-center text-sm focus-within:ring-2 focus-within:ring-brand-600" :class="requiredActionsDisabled(requirement) && 'pointer-events-none opacity-50'">
                                 Upload
                                 <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="sr-only" :aria-label="`Upload ${requirement.label}`"
                                     :disabled="requiredActionsDisabled(requirement)" @change="addUpload($event, requirement)" />
@@ -156,8 +152,7 @@
                             <input v-model="reused" type="checkbox" :value="requirement.key" />
                             Use saved scan
                         </label>
-                        <button v-if="filing && saved[requirement.key]" type="button" class="font-semibold text-brand-900 underline" @click="emit('preview', saved[requirement.key])">Preview saved scan</button>
-                        <button v-if="filing && requiredFiles.has(requirement.key)" type="button" class="font-semibold text-brand-900 underline" @click="emit('preview-file', requiredFiles.get(requirement.key).item)">Preview new scan</button>
+                        <button v-if="filing && saved[requirement.key] && requiredFiles.has(requirement.key)" type="button" class="font-semibold text-brand-900 underline" @click="emit('preview', saved[requirement.key])">Preview saved scan</button>
                         <button v-if="requiredFiles.has(requirement.key)" type="button" class="text-red-700 underline" :aria-label="`Remove scan for ${requirement.label}`" @click="remove(requiredFiles.get(requirement.key).index)">Remove</button>
                     </div>
                     <template v-if="requiredFiles.has(requirement.key)">
