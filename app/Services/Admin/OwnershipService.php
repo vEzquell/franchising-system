@@ -86,15 +86,20 @@ class OwnershipService
                     $ownerId = $this->owners->create($data['owner'])->id;
                 }
 
-                $overlaps = $franchise->ownerships()->onTimeline()->where('started_at', '<', $data['ended_at'])
-                    ->where(fn (Builder $period) => $period->whereNull('ended_at')->orWhere('ended_at', '>', $data['started_at']))
-                    ->exists();
+                $overlappingPeriods = $franchise->ownerships()->whereDate('started_at', '<', $data['ended_at'])
+                    ->where(fn (Builder $period) => $period->whereNull('ended_at')->orWhereDate('ended_at', '>', $data['started_at']));
+
+                if ((clone $overlappingPeriods)->where('franchise_owner_id', $ownerId)->exists()) {
+                    throw ValidationException::withMessages([
+                        'franchise_owner_id' => 'This owner is already linked to this franchise during the selected dates.',
+                    ]);
+                }
 
                 $ownership = $franchise->ownerships()->create([
                     'franchise_owner_id' => $ownerId,
                     'started_at' => $data['started_at'],
                     'ended_at' => $data['ended_at'],
-                    'reference_only' => $overlaps,
+                    'reference_only' => $overlappingPeriods->onTimeline()->exists(),
                 ]);
 
                 app(AttachmentService::class)->store($ownership->attachments(), $data['attachments'] ?? [], 'ownership-attachments/'.$ownership->id, $paths);

@@ -94,6 +94,26 @@ test('adding an overlapping previous owner and certificate preserves the current
     expect($previous->attachments()->count())->toBe(1);
 });
 
+test('overlapping links for the same owner and franchise return 422', function () {
+    $this->freezeTime();
+    $data = [
+        'franchise_id' => recordReference($this->franchise),
+        'franchise_owner_id' => recordReference($this->owner),
+        'started_at' => today()->subYears(3)->toDateString(),
+        'ended_at' => $this->ownership->started_at->toDateString(),
+    ];
+
+    $this->actingAs($this->staff)->postJson(route('ownerships.store'), $data)->assertCreated();
+    $this->postJson(route('ownerships.store'), $data)->assertUnprocessable()
+        ->assertJsonValidationErrors(['franchise_owner_id' => 'This owner is already linked to this franchise during the selected dates.']);
+    $this->postJson(route('ownerships.store'), [
+        ...$data,
+        'started_at' => today()->subMonths(6)->toDateString(),
+        'ended_at' => today()->toDateString(),
+    ])->assertUnprocessable()->assertJsonValidationErrors('franchise_owner_id');
+    $this->assertDatabaseCount('franchise_ownerships', 2);
+});
+
 test('historical ownership requires a completed date range', function () {
     $data = [
         'franchise_id' => recordReference($this->franchise),
