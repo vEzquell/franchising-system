@@ -17,13 +17,6 @@ const transaction = ref(null)
 const loading = ref(false)
 const errorMessage = ref('')
 const nextStatuses = ref([])
-const canApprove = ref(false)
-const approvalDialog = ref(null)
-const approvalDetails = ref({})
-const certificateApprovalDefaults = ref({})
-const approvalErrors = ref({})
-const approvalError = ref('')
-const releasesSticker = ref(false)
 const documentRequirements = ref([])
 const selectedStatus = ref('')
 const saving = ref(false)
@@ -167,7 +160,6 @@ async function load() {
     loading.value = true
     errorMessage.value = ''
     nextStatuses.value = []
-    canApprove.value = false
     selectedStatus.value = ''
     reason.value = ''
     flagged.value = []
@@ -182,9 +174,6 @@ async function load() {
         if (!current.signal.aborted) {
             transaction.value = data.transaction
             nextStatuses.value = data.next_statuses
-            canApprove.value = data.can_approve
-            certificateApprovalDefaults.value = data.certificate_approval_defaults
-            releasesSticker.value = data.releases_sticker
             documentRequirements.value = data.document_requirements
             reviewRestriction.value = data.review_restriction
             canEditReportFields.value = data.can_edit_report_fields
@@ -289,37 +278,6 @@ async function updateStatus() {
 function validationMessage(error, fallback) {
     return Object.values(error.response?.data?.errors ?? {})[0]?.[0] ?? error.response?.data?.message ?? fallback
 }
-function openApproval() {
-    approvalDetails.value = {
-        date_issued: transaction.value.certificate_issue_date ?? transaction.value.renewal?.renewal_date?.slice(0, 10) ?? '',
-        expiration_date: transaction.value.renewal?.new_expiration_date?.slice(0, 10) ?? '',
-        ...certificateApprovalDefaults.value,
-    }
-    approvalErrors.value = {}
-    approvalError.value = ''
-    approvalDialog.value.showModal()
-}
-
-async function approve() {
-    if (saving.value || !canApprove.value) return
-    saving.value = true
-    approvalErrors.value = {}
-    approvalError.value = ''
-    try {
-        const { data } = await http.patch(route('transactions.approve', props.transactionId), approvalDetails.value)
-        approvalDialog.value.close()
-        emit('status-updated', data.message)
-        await load()
-    } catch (error) {
-        approvalErrors.value = Object.fromEntries(Object.entries(error.response?.data?.errors ?? {}).map(([field, messages]) => [field, messages[0]]))
-        approvalError.value = approvalFields.some(field => approvalErrors.value[field.key])
-            ? 'Check the highlighted fields.'
-            : validationMessage(error, 'Unable to approve the transaction.')
-    } finally {
-        saving.value = false
-    }
-}
-
 async function resubmit() {
     if (saving.value || !canResubmit.value || !readyToResubmit.value) return
     saving.value = true
@@ -364,7 +322,7 @@ watch(selectedStatus, () => { statusError.value = '' })
 watch(open, async value => {
     await nextTick()
     if (value) { transaction.value = null; statusError.value = ''; editingReport.value = false; dialog.value.showModal(); load() }
-    else { request?.abort(); approvalDialog.value.close(); draftDialog.value.close(); dialog.value.close() }
+    else { request?.abort(); draftDialog.value.close(); dialog.value.close() }
 })
 onBeforeUnmount(() => request?.abort())
 </script>
@@ -401,7 +359,7 @@ onBeforeUnmount(() => request?.abort())
                             <template v-if="transaction.endorsed_at">
                                 <dt class="font-semibold text-slate-600">Endorsed by</dt><dd class="break-words">{{ transaction.endorser?.name ?? 'Unknown' }}</dd>
                             </template>
-                            <dt class="font-semibold text-slate-600">Approved by</dt><dd class="break-words">{{ transaction.approver?.name ?? (transaction.status === 'approved' ? 'Unknown' : '—') }}</dd>
+                            <dt class="font-semibold text-slate-600">{{ transaction.status === 'released' ? 'Released by' : 'Approved by' }}</dt><dd class="break-words">{{ transaction.approver?.name ?? (transaction.status === 'approved' ? 'Unknown' : '—') }}</dd>
                         </dl>
                     </section>
                     <section class="space-y-2 rounded-xl border border-brand-100 p-4">
@@ -531,7 +489,7 @@ onBeforeUnmount(() => request?.abort())
                         </dl>
                     </section>
                     <section v-if="transaction.approval_details" class="space-y-3 rounded-xl border border-brand-100 p-4">
-                        <h3 class="font-semibold text-slate-800">Final approval details</h3>
+                        <h3 class="font-semibold text-slate-800">Certificate details</h3>
                         <dl class="grid gap-3 sm:grid-cols-2">
                             <div v-for="field in approvalFields" :key="field.key">
                                 <dt class="text-xs font-medium text-slate-600">{{ field.label }}</dt>
@@ -545,7 +503,6 @@ onBeforeUnmount(() => request?.abort())
                             <Pencil aria-hidden="true" class="h-3.5 w-3.5" /> Edit
                         </button>
                     </div>
-                    <button v-if="canApprove" type="button" :disabled="saving" class="admin-primary-button" @click="openApproval">Approve</button>
                     <form v-if="nextStatuses.length" class="space-y-2 rounded-lg border border-brand-100 p-3" @submit.prevent="updateStatus">
                         <label for="next-transaction-status" class="block font-semibold">Change status</label>
                         <div class="flex flex-wrap gap-2">
@@ -562,7 +519,7 @@ onBeforeUnmount(() => request?.abort())
                         </div>
                         <p v-if="reviewRestriction" class="text-gray-600">{{ reviewRestriction }}</p>
                         <p v-if="selectedStatus === 'approved' && !transaction.first_approved_at" class="text-gray-600">A second staff account must complete the review.</p>
-                        <p v-else-if="selectedStatus === 'approved'" class="text-gray-600">Transactions in a batch can be endorsed together once each has two staff approvals.</p>
+                        <p v-else-if="selectedStatus === 'approved'" class="text-gray-600">This transaction will be ready to endorse after its second approval.</p>
                         <p v-if="statusError" role="alert" class="text-red-600">{{ statusError }}</p>
                     </form>
                     <section v-if="transaction.renewal" class="space-y-2 rounded-xl border border-brand-100 p-4">
@@ -608,24 +565,6 @@ onBeforeUnmount(() => request?.abort())
                 <footer class="flex justify-end gap-2 border-t border-brand-100 bg-slate-50 p-4">
                     <button type="button" class="admin-page-button" @click="draftDialog.close()">Cancel</button>
                     <button type="submit" class="admin-primary-button">Save for resubmission</button>
-                </footer>
-            </form>
-        </dialog>
-        <dialog ref="approvalDialog" aria-labelledby="final-approval-title" class="admin-dialog fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto p-0" @cancel.prevent="!saving && approvalDialog.close()">
-            <form @submit.prevent="approve">
-                <header class="admin-panel-header">
-                    <h2 id="final-approval-title" class="text-lg font-bold text-brand-900">Approve transaction</h2>
-                    <p v-if="transaction?.franchise" class="mt-1 text-sm text-slate-600">{{ transaction.franchise.franchise_number }}</p>
-                </header>
-                <fieldset :disabled="saving" class="grid gap-4 p-5 sm:grid-cols-2">
-                    <p v-if="approvalError" role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-700 sm:col-span-2">{{ approvalError }}</p>
-                    <Field v-for="field in approvalFields" :key="field.key" v-model="approvalDetails[field.key]" :name="field.key" :label="field.label" :type="field.type" :errors="approvalErrors" required />
-                    <p v-if="releasesSticker" class="text-sm text-slate-600 sm:col-span-2">Approval records the sticker release for the current year.</p>
-                    <p v-if="transaction?.amendment?.transfer" class="text-sm text-slate-600 sm:col-span-2">The ownership transfer<template v-if="transaction.substitution"> and vehicle replacement</template> will take effect on the transfer date.</p>
-                </fieldset>
-                <footer class="flex justify-end gap-2 border-t border-brand-100 bg-slate-50 p-4">
-                    <button type="button" :disabled="saving" class="admin-page-button" @click="approvalDialog.close()">Cancel</button>
-                    <button type="submit" :disabled="saving" class="admin-primary-button">{{ saving ? 'Approving...' : 'Approve transaction' }}</button>
                 </footer>
             </form>
         </dialog>

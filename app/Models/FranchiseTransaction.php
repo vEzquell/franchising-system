@@ -14,6 +14,10 @@ use Illuminate\Support\Str;
 
 class FranchiseTransaction extends Model
 {
+    public const array COMPLETED_STATUSES = ['approved', 'released'];
+
+    public const array ENDORSED_STATUSES = ['endorsed', 'for_payment', 'ready_to_release', ...self::COMPLETED_STATUSES];
+
     protected $fillable = [
         'franchise_id',
         'filing_group_id',
@@ -86,7 +90,7 @@ class FranchiseTransaction extends Model
 
         $transfer = $typeCode === 'amendment' || $this->transfer_details !== null ? $this->amendment?->transfer : null;
         if ($transfer !== null || $this->transfer_details !== null) {
-            if ($this->status !== 'approved' || $transfer?->transfer_date === null) {
+            if (! in_array($this->status, self::COMPLETED_STATUSES, true) || $transfer?->transfer_date === null) {
                 return null;
             }
 
@@ -136,7 +140,7 @@ class FranchiseTransaction extends Model
 
     public function canIssueCertificate(): bool
     {
-        return $this->franchise_id !== null && in_array($this->status, ['endorsed', 'approved'], true);
+        return $this->franchise_id !== null && in_array($this->status, ['for_payment', 'ready_to_release', ...self::COMPLETED_STATUSES], true);
     }
 
     public function creator(): BelongsTo

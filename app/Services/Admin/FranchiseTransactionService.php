@@ -3,6 +3,8 @@
 namespace App\Services\Admin;
 
 use App\Enums\TransactionType;
+use App\Http\Controllers\PDF\PA;
+use App\Models\Attachment;
 use App\Models\Franchise;
 use App\Models\FranchiseOwnership;
 use App\Models\FranchiseTransaction;
@@ -28,11 +30,24 @@ class FranchiseTransactionService
     public function updateStatus(FranchiseTransaction $transaction, string $status, User $actor, ?string $reason = null, array $attachmentIds = []): string
     {
         return DB::transaction(function () use ($transaction, $status, $actor, $reason, $attachmentIds): string {
-            Franchise::query()->lockForUpdate()->findOrFail($transaction->franchise_id);
+            $franchise = Franchise::query()->lockForUpdate()->findOrFail($transaction->franchise_id);
             if ($transaction->transaction_batch_id !== null) {
                 DB::table('transaction_batches')->where('id', $transaction->transaction_batch_id)->lockForUpdate()->first();
             }
             $transaction = FranchiseTransaction::query()->lockForUpdate()->findOrFail($transaction->id);
+
+            if ($status === 'for_payment' && $transaction->status === 'endorsed') {
+                $transaction->update(['status' => 'for_payment']);
+                $this->notifications->notifyFiler($transaction, $actor, 'Transaction ready for payment');
+
+                return 'Transaction moved to For Payment.';
+            }
+
+            if ($status === 'released' && $transaction->status === 'ready_to_release') {
+                $this->release($transaction, $franchise, $actor);
+
+                return 'Transaction released.';
+            }
 
             if (! in_array($status, $transaction->nextStatuses(), true)) {
                 throw ValidationException::withMessages(['status' => 'This transaction cannot move to the selected status. Refresh its details and try again.']);
@@ -86,7 +101,7 @@ class FranchiseTransactionService
         if ($transaction->transaction_batch_id === null) {
             $this->endorseTransaction($transaction, $actor, $reviewedAt);
 
-            return 'Transaction endorsed. Ready for final approval.';
+            return 'Transaction endorsed. ready for payment.';
         }
 
         $transaction->status = 'ready_to_endorse';
@@ -99,8 +114,9 @@ class FranchiseTransactionService
     public function endorseBatch(string $type, int $number, int $expectedCount, User $actor): void
     {
         DB::transaction(function () use ($type, $number, $expectedCount, $actor): void {
-            $batch = DB::table('transaction_batches')->where('transaction_type', $type)->where('number', $number)
-                ->lockForUpdate()->first();
+            $series = DB::table('transaction_batches')->where('transaction_type', $type);
+            (clone $series)->where('number', 1)->lockForUpdate()->first();
+            $batch = $series->where('number', $number)->lockForUpdate()->first();
             abort_if($batch === null, 404, 'This transaction batch does not exist.');
 
             if ($batch->endorsed_at !== null) {
@@ -114,11 +130,11 @@ class FranchiseTransactionService
                 throw ValidationException::withMessages(['transaction_count' => 'The batch has changed. Review it before endorsing.']);
             }
             if (! TransactionReport::canEndorse($transactions)) {
-                throw ValidationException::withMessages(['transaction_count' => 'Every transaction in this batch needs two staff approvals before endorsement.']);
+                throw ValidationException::withMessages(['transaction_count' => 'At least one transaction needs two staff approvals before the batch can be endorsed.']);
             }
 
             $endorsedAt = now();
-            foreach ($transactions->where('status', 'ready_to_endorse') as $transaction) {
+            foreach ($transactions->filter(TransactionReport::readyForEndorsement(...)) as $transaction) {
                 $this->endorseTransaction($transaction, $actor, $endorsedAt);
             }
 
@@ -126,6 +142,9 @@ class FranchiseTransactionService
                 'endorsed_at' => $endorsedAt,
                 'updated_at' => $endorsedAt,
             ]);
+
+            $unfinished = $transactions->whereNotIn('status', [...FranchiseTransaction::ENDORSED_STATUSES, 'cancelled']);
+            app(TransactionReport::class)->rollForward($type, $number, $unfinished->modelKeys());
         }, attempts: 3);
     }
 
@@ -136,68 +155,76 @@ class FranchiseTransactionService
         $transaction->endorsed_at = $endorsedAt;
         $transaction->save();
         $this->notifications->notifyFiler($transaction, $actor, 'Transaction endorsed');
-        $this->notifications->notifyReviewers($transaction, $actor, 'Ready for final approval');
+        $this->notifications->notifyReviewers($transaction, $actor, 'Ready for payment');
     }
 
-    /** @param array{ttfo_number: string, date_issued: string, expiration_date: string, sp_resolution_number: string, sp_resolution_approved_date: string, entered_and_controlled_date: string} $details */
-    public function approve(FranchiseTransaction $transaction, User $actor, array $details): void
+    private function release(FranchiseTransaction $transaction, Franchise $franchise, User $actor): void
     {
-        DB::transaction(function () use ($transaction, $actor, $details): void {
-            $franchise = Franchise::query()->lockForUpdate()->findOrFail($transaction->franchise_id);
-            $transaction = FranchiseTransaction::query()->lockForUpdate()->findOrFail($transaction->id);
+        $details = $transaction->certificate_details;
+        $certificate = $transaction->attachments()->where('document_type', Attachment::GENERATED_CERTIFICATE)->first();
+        if ($details === null || $certificate === null || ! Storage::disk($certificate->disk)->exists($certificate->path)) {
+            throw ValidationException::withMessages(['status' => 'Generate and save the franchise certificate before release.']);
+        }
 
-            if ($transaction->status !== 'endorsed') {
-                throw ValidationException::withMessages(['status' => 'Only endorsed transactions can receive final approval.']);
-            }
+        $this->validateCertificateDates($transaction, $franchise, $details);
 
-            if ($franchise->date_issued && $details['date_issued'] < $franchise->date_issued->toDateString()) {
-                throw ValidationException::withMessages(['date_issued' => 'The issued date precedes the current certificate.']);
-            }
+        $unassigned = $transaction->attachments()->where('reuses_saved_file', false)->whereNull('franchise_ownership_id');
+        $ownershipId = $transaction->attachmentOwnershipId(FranchiseOwnership::query()->onTimeline());
+        if ($ownershipId === null && $transaction->requirements_only && $transaction->transfer_details === null
+            && (clone $unassigned)->whereNotIn('document_type', [Attachment::GENERATED_PA, Attachment::GENERATED_CERTIFICATE])->exists()) {
+            throw ValidationException::withMessages(['status' => 'Assign exactly one franchise owner for the filing date before releasing its attachments.']);
+        }
+        if ($ownershipId !== null) {
+            $unassigned->update(['franchise_ownership_id' => $ownershipId]);
+        }
 
-            if (in_array($transaction->transaction_type, TransactionType::RENEWAL_FILING_TYPES, true)
-                && $franchise->expiration_date && $details['expiration_date'] <= $franchise->expiration_date->toDateString()) {
-                throw ValidationException::withMessages(['expiration_date' => 'The renewal must extend the current expiration date.']);
-            }
+        $franchise->update(Arr::only($details, ['ttfo_number', 'date_issued', 'expiration_date']));
+        $transfer = $transaction->transfer_details === null
+            ? $transaction->amendment?->transfer
+            : $this->transferFromFiling($franchise, $transaction);
+        if ($transfer !== null) {
+            $upcomingOwnership = $franchise->ownerships()->where('pending_transfer_id', $transaction->id)->lockForUpdate()->first();
+            $ownership = app(OwnerService::class)->transfer($franchise, $transfer, $upcomingOwnership);
+            $transaction->attachments()->where('reuses_saved_file', false)->update(['franchise_ownership_id' => $ownership->id]);
+        }
+        if ($transaction->substitution) {
+            app(VehicleService::class)->substitute($franchise, $transaction->substitution);
+        } elseif ($transaction->substitution_details !== null) {
+            app(VehicleService::class)->substituteFromFiling($franchise, $transaction);
+        }
 
-            if ($transaction->requirements_only && $transaction->transfer_details === null
-                && $transaction->attachments()->where('reuses_saved_file', false)->whereNull('franchise_ownership_id')->exists()) {
-                $ownershipId = $transaction->attachmentOwnershipId(FranchiseOwnership::query()->onTimeline());
-                if ($ownershipId === null) {
-                    throw ValidationException::withMessages(['status' => 'Assign exactly one franchise owner for the filing date before approving its attachments.']);
-                }
+        $approvedAt = now();
+        if ($transaction->releasesSticker()) {
+            $this->releaseSticker($franchise, $approvedAt, $actor);
+        }
+        $transaction->approved_at = $approvedAt;
+        $transaction->approved_by = $actor->id;
+        $transaction->approval_details = Arr::except($details, ['franchise', 'or_number']);
+        $transaction->status = 'released';
+        $transaction->save();
 
-                $transaction->attachments()->where('reuses_saved_file', false)->whereNull('franchise_ownership_id')->update(['franchise_ownership_id' => $ownershipId]);
-            }
+        Attachment::query()->updateOrCreate([
+            'library_franchise_id' => $franchise->id,
+            'library_document_key' => 'original_franchise_certificate',
+        ], [
+            ...$certificate->only(['original_name', 'disk', 'path', 'mime_type', 'size']),
+            'document_name' => 'Franchise Certificate',
+            'document_type' => 'PDF',
+        ]);
+        $this->notifications->notifyFiler($transaction, $actor, 'Transaction released');
+    }
 
-            $franchise->update(Arr::only($details, ['ttfo_number', 'date_issued', 'expiration_date']));
-            $transfer = $transaction->transfer_details === null
-                ? $transaction->amendment?->transfer
-                : $this->transferFromFiling($franchise, $transaction);
-            if ($transfer !== null) {
-                $upcomingOwnership = $franchise->ownerships()->where('pending_transfer_id', $transaction->id)->lockForUpdate()->first();
-                $ownership = app(OwnerService::class)->transfer($franchise, $transfer, $upcomingOwnership);
-                $transaction->attachments()->where('reuses_saved_file', false)->update(['franchise_ownership_id' => $ownership->id]);
-            }
-            if ($transaction->substitution) {
-                app(VehicleService::class)->substitute($franchise, $transaction->substitution);
-            } elseif ($transaction->substitution_details !== null) {
-                app(VehicleService::class)->substituteFromFiling($franchise, $transaction);
-            }
+    /** @param array{date_issued: string, expiration_date: string} $details */
+    public function validateCertificateDates(FranchiseTransaction $transaction, Franchise $franchise, array $details): void
+    {
+        if ($franchise->date_issued && $details['date_issued'] < $franchise->date_issued->toDateString()) {
+            throw ValidationException::withMessages(['date_issued' => 'The issued date precedes the current certificate.']);
+        }
 
-            $approvedAt = now();
-            if ($transaction->releasesSticker()) {
-                $this->releaseSticker($franchise, $approvedAt, $actor);
-            }
-            $transaction->approved_at = $approvedAt;
-            $transaction->approved_by = $actor->id;
-            $transaction->approval_details = $details;
-            if ($transaction->certificate_details !== null) {
-                $transaction->certificate_details = array_replace($transaction->certificate_details, $details);
-            }
-            $transaction->status = 'approved';
-            $transaction->save();
-            $this->notifications->notifyFiler($transaction, $actor, 'Transaction approved');
-        });
+        if (in_array($transaction->transaction_type, TransactionType::RENEWAL_FILING_TYPES, true)
+            && $franchise->expiration_date && $details['expiration_date'] <= $franchise->expiration_date->toDateString()) {
+            throw ValidationException::withMessages(['expiration_date' => 'The renewal must extend the current expiration date.']);
+        }
     }
 
     private function releaseSticker(Franchise $franchise, Carbon $approvedAt, User $actor): void
@@ -278,6 +305,7 @@ class FranchiseTransactionService
                     ->mapWithKeys(fn (string $type): array => [$type => $report->allocateBatch($type)]);
                 $filingGroupId = Str::uuid()->toString();
 
+                $transactions = [];
                 foreach ($filings as $index => $filing) {
                     $type = $filing['transaction_type'];
                     $transaction = $franchise->transactions()->create([
@@ -314,6 +342,11 @@ class FranchiseTransactionService
                         app(FranchiseDocuments::class)->reuse($transaction, $franchise, $creator, $filing['reused_attachments'], $uploads, "filings.{$index}.reused_attachments");
                     }
                     app(AttachmentService::class)->store($transaction->attachments(), $uploads, 'transaction-attachments/'.$transaction->id, $storedPaths);
+                    $transactions[] = $transaction;
+                }
+
+                foreach ($transactions as $transaction) {
+                    $this->saveProvisionalAuthority($transaction, $storedPaths);
                     $this->notifications->notifyReviewers($transaction, $creator, 'New transaction filed');
                 }
             });
@@ -468,6 +501,18 @@ class FranchiseTransactionService
         }
     }
 
+    /** @param list<string> $storedPaths */
+    private function saveProvisionalAuthority(FranchiseTransaction $transaction, array &$storedPaths): void
+    {
+        app(AttachmentService::class)->storeGeneratedPdf(
+            $transaction->attachments(),
+            'Provisional Authority',
+            Attachment::GENERATED_PA,
+            app(PA::class)->renderForTransaction($transaction)->getContent(),
+            $storedPaths,
+        );
+    }
+
     public function create(Franchise $franchise, array $data, User $creator): FranchiseTransaction
     {
         $storedPaths = [];
@@ -543,6 +588,7 @@ class FranchiseTransactionService
                     );
                 }
 
+                $this->saveProvisionalAuthority($transaction, $storedPaths);
                 $this->notifications->notifyReviewers($transaction, $creator, 'New transaction filed');
 
                 return $transaction;

@@ -41,7 +41,7 @@ test('transaction creation accepts custom type text and rejects invalid values',
         'document_name' => 'ID', 'file' => UploadedFile::fake()->create('id.pdf', 1, 'application/pdf'),
     ]]])->assertCreated();
     $transaction = $franchise->transactions()->sole();
-    Storage::disk('local')->assertExists($transaction->attachments()->sole()->path);
+    Storage::disk('local')->assertExists($transaction->attachments()->where('document_name', 'ID')->sole()->path);
     expect($transaction->transaction_type)->toBe('certified_copy');
 
     foreach (['bad type', 1, str_repeat('a', 25)] as $invalidType) {
@@ -56,7 +56,7 @@ test('transaction creation accepts custom type text and rejects invalid values',
         ->assertJsonPath('transaction.transaction_type_name', 'Certified Copy')->assertJsonPath('transaction.remarks', 'For filing');
 
     approveTransaction($this, $transaction);
-    expect($transaction->fresh()->status)->toBe('approved');
+    expect($transaction->fresh()->status)->toBe('released');
     expect($franchise->fresh()->date_issued->toDateString())->toBe('2025-01-10');
     expect($franchise->fresh()->expiration_date->toDateString())->toBe('2026-01-10');
 });

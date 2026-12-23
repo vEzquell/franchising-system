@@ -45,8 +45,9 @@ test('a filing lists its own required documents and reuses saved scans without u
     ])->assertCreated();
 
     $filing = $this->franchise->transactions()->where('transaction_type', 'sticker')->sole();
-    expect($filing->attachments()->sole()->path)->toBe($this->source->path)
-        ->and(Storage::disk('local')->allFiles())->toBe(['old/lto.pdf']);
+    $authority = $filing->attachments()->where('document_type', Attachment::GENERATED_PA)->sole();
+    expect($filing->attachments()->where('reuses_saved_file', true)->sole()->path)->toBe($this->source->path)
+        ->and(Storage::disk('local')->allFiles())->toEqualCanonicalizing(['old/lto.pdf', $authority->path]);
     $this->getJson(protectedRecordRoute('transactions.show', $filing))->assertOk()
         ->assertJsonPath('transaction.attachments.0.reuses_saved_file', true)
         ->assertJsonPath('transaction.attachments.0.document_key', 'lto_or_cr');
@@ -64,7 +65,7 @@ test('a new scan and an optional document can be filed while an older scan stays
         ]],
     ], ['Accept' => 'application/json'])->assertCreated();
     $filing = $this->franchise->transactions()->where('status', 'pending')->sole();
-    expect($filing->attachments()->pluck('document_name')->all())->toBe(['LTO OR/CR', 'Affidavit of Undertaking'])
+    expect($filing->attachments()->pluck('document_name')->all())->toBe(['LTO OR/CR', 'Affidavit of Undertaking', 'Provisional Authority'])
         ->and($filing->attachments()->first()->path)->not->toBe('old/lto.pdf')
         ->and($this->source->fresh()->document_name)->toBe('LTO OR CR Authorization');
     Storage::disk('local')->assertExists('old/lto.pdf');
@@ -91,7 +92,7 @@ test('franchise scan reuse respects the franchise boundary and retains files use
     $this->deleteJson(protectedRecordRoute('ownerships.attachments.destroy', [$ownership, $ownershipSource]))->assertNoContent();
     $this->assertModelMissing($ownershipSource);
     Storage::disk('local')->assertExists('old/barangay.pdf');
-    $this->get(protectedRecordRoute('transactions.attachments.download', [$filing, $filing->attachments()->sole()]))->assertOk();
+    $this->get(protectedRecordRoute('transactions.attachments.download', [$filing, $filing->attachments()->where('reuses_saved_file', true)->sole()]))->assertOk();
 });
 
 test('required scans save before filing and rescan replaces the current copy while keeping files already used by a filing', function () {
@@ -121,14 +122,14 @@ test('required scans save before filing and rescan replaces the current copy whi
         'filings' => [['transaction_type' => 'renewal', 'reused_attachments' => [$saved['id']]]],
     ])->assertCreated();
     $filing = $this->franchise->transactions()->where('status', 'pending')->sole();
-    $filedAttachment = $filing->attachments()->sole();
+    $filedAttachment = $filing->attachments()->where('reuses_saved_file', true)->sole();
     expect($filedAttachment->path)->toBe($replacementPath);
 
     $this->postJson($url, [
         ...$document, 'file' => UploadedFile::fake()->create('latest.pdf', 1, 'application/pdf'),
     ])->assertOk();
     $this->assertDatabaseCount('franchise_transactions', 2);
-    $this->assertDatabaseCount('attachments', 3);
+    $this->assertDatabaseCount('attachments', 4);
     $this->getJson($library)->assertOk()->assertJsonPath('saved.provisional_authority.original_name', 'latest.pdf');
     $this->get(protectedRecordRoute('transactions.attachments.download', [$filing, $filedAttachment]))->assertOk();
     Storage::disk('local')->assertExists([$replacementPath, $current->fresh()->path]);

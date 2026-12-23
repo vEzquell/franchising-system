@@ -36,7 +36,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FranchiseTransactionController extends Controller
 {
-    private const STATUSES = ['pending', 'under_review', 'first_approved', 'ready_to_endorse', 'endorsed', 'approved', 'rejected', 'cancelled'];
+    private const STATUSES = ['pending', 'under_review', 'first_approved', 'ready_to_endorse', ...FranchiseTransaction::ENDORSED_STATUSES, 'rejected', 'cancelled'];
 
     public function __construct(private readonly RecordReference $references) {}
 
@@ -80,6 +80,7 @@ class FranchiseTransactionController extends Controller
         $data['attachments'] = $transaction->attachments->map(fn (Attachment $attachment): array => [
             ...$this->references->serialize($attachment),
             'document_key' => $documents->key($attachment),
+            'can_rescan' => $attachment->document_type !== Attachment::GENERATED_PA,
         ])->all();
         if (isset($data['amendment']) && ! $showOwnerContacts) {
             $data['amendment']['changes'] = collect($data['amendment']['changes'])
@@ -103,13 +104,8 @@ class FranchiseTransactionController extends Controller
                     ? null : Arr::only($transaction->substitution_details, ['previous_vehicle', 'new_vehicle']),
                 'transfer_details' => $transfer === null ? null : Arr::only($transfer, ['new_owner', 'liner', 'conveyance']),
             ],
-            'releases_sticker' => $transaction->releasesSticker(),
             'document_requirements' => $documents->requirements($transaction->transaction_type),
             'next_statuses' => $canProcess ? $transaction->nextStatuses($reviewer) : [],
-            'can_approve' => $canProcess && $transaction->status === 'endorsed',
-            'certificate_approval_defaults' => $canProcess && $transaction->status === 'endorsed'
-                ? Arr::except($transaction->certificate_details ?? [], ['franchise', 'or_number'])
-                : [],
             'review_restriction' => $canProcess && $transaction->nextStatuses() !== [] ? $transaction->reviewRestriction($reviewer) : null,
             'can_edit_report_fields' => $canProcess,
             'correction' => $correction,
@@ -178,15 +174,19 @@ class FranchiseTransactionController extends Controller
 
         $service->endorseBatch($filters['type'], (int) ($filters['batch'] ?? 1), (int) $data['transaction_count'], $request->user());
 
-        return response()->json(['message' => 'Batch endorsed. Its transactions are ready for final approval.']);
+        return response()->json(['message' => 'Batch endorsed. Filings still awaiting approval moved forward.']);
     }
 
     public function exportReport(Request $request, string $format, TransactionReport $report, TransactionReportExport $export): HttpResponse
     {
         $filters = $this->reportFilters($request);
         $status = $filters['status'] ?? '';
-        $batch = $report->batch($filters['type'], (int) ($filters['batch'] ?? 1), $status);
-        $rows = $report->exportRows($batch['transactions']);
+        $batch = $report->batch($filters['type'], (int) ($filters['batch'] ?? 1), $format === 'xlsx' ? '' : $status);
+        $transactions = $batch['transactions'];
+        if ($format === 'xlsx' && $batch['endorsed_at'] === null && $status !== '') {
+            $transactions = $transactions->where('status', $status);
+        }
+        $rows = $report->exportRows($transactions);
         $filename = (Str::slug($batch['type_label']) ?: 'transactions').'-batch-'.$batch['current_page'].'.'.$format;
 
         if ($format === 'xlsx') {
@@ -246,22 +246,6 @@ class FranchiseTransactionController extends Controller
         $message = $service->updateStatus($transaction, $data['status'], $request->user(), $data['reason'] ?? null, $attachmentIds);
 
         return response()->json(['message' => $message]);
-    }
-
-    public function approve(Request $request, FranchiseTransaction $transaction, FranchiseTransactionService $service): JsonResponse
-    {
-        $details = $request->validate([
-            'ttfo_number' => ['required', 'string', 'max:50'],
-            'date_issued' => ['required', 'date_format:Y-m-d'],
-            'expiration_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:date_issued'],
-            'sp_resolution_number' => ['required', 'string', 'max:100'],
-            'sp_resolution_approved_date' => ['required', 'date_format:Y-m-d'],
-            'entered_and_controlled_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:sp_resolution_approved_date'],
-        ]);
-
-        $service->approve($transaction, $request->user(), $details);
-
-        return response()->json(['message' => 'Transaction approved.']);
     }
 
     public function resubmitCorrection(Request $request, FranchiseTransaction $transaction, TransactionCorrectionService $corrections): JsonResponse
@@ -441,6 +425,7 @@ class FranchiseTransactionController extends Controller
                 'totalMegabytes' => FileFranchiseTransactionsRequest::MAX_TOTAL_ATTACHMENT_MEGABYTES,
             ],
             'canSubmitBatches' => $request->user()->can('submit indorsement'),
+            'canProcessTransactions' => $request->user()->can('process transactions'),
             'canPrintCertificates' => $request->user()->can(['process transactions', 'view franchise', 'view owners']),
             'reportTypes' => $report->types(),
         ];

@@ -151,7 +151,9 @@ test('filers and independent reviewers receive alerts as a correction goes back 
     $this->actingAs($secondReviewer)->patchJson($status, ['status' => 'approved'])->assertOk();
     $this->actingAs($filer)->getJson($index)->assertJsonPath('unread', 4)
         ->assertJsonFragment(['title' => 'Transaction endorsed', 'actor' => $secondReviewer->name]);
-    $this->actingAs($secondReviewer)->patchJson(protectedRecordRoute('transactions.approve', $transaction), transactionApprovalDetails($transaction))->assertOk();
-    $this->actingAs($filer)->getJson($index)->assertJsonPath('unread', 5)
-        ->assertJsonFragment(['title' => 'Transaction approved', 'actor' => $secondReviewer->name]);
+    $this->actingAs($secondReviewer);
+    prepareTransactionCertificate($this, $transaction);
+    $this->patchJson($status, ['status' => 'released'])->assertOk();
+    $this->actingAs($filer)->getJson($index)->assertJsonPath('unread', 6)
+        ->assertJsonFragment(['title' => 'Transaction released', 'actor' => $secondReviewer->name]);
 });

@@ -81,7 +81,7 @@ onMounted(() => showPreview())
                     <li v-for="attachment in attachments" :key="attachment.id" class="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
                         :class="{ 'bg-red-50': flaggedAttachments.includes(attachment.id) || (selectingCorrections && flagged.includes(attachment.id)) }">
                         <div class="min-w-0">
-                            <label v-if="selectingCorrections" class="flex items-start gap-2 break-words font-medium text-slate-800">
+                            <label v-if="selectingCorrections && attachment.can_rescan" class="flex items-start gap-2 break-words font-medium text-slate-800">
                                 <input v-model="flagged" type="checkbox" :value="attachment.id" :disabled="saving" class="mt-0.5 rounded border-red-300 text-red-700 focus:ring-red-500" />
                                 <span>{{ attachmentLabel(attachment) }}<span class="sr-only"> needs rescanning</span></span>
                             </label>

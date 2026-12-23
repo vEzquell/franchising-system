@@ -4,7 +4,11 @@ namespace App\Http\Controllers\PDF;
 
 use App\Enums\TransactionType;
 use App\Http\Controllers\Controller;
+use App\Models\Attachment;
+use App\Models\Franchise;
 use App\Models\FranchiseTransaction;
+use App\Services\Admin\AttachmentService;
+use App\Services\Admin\FranchiseTransactionService;
 use FPDF;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -13,6 +17,10 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FranchiseCertificate extends Controller
 {
@@ -20,56 +28,119 @@ class FranchiseCertificate extends Controller
         'ttfo_number' => ['required', 'string', 'max:50'],
         'date_issued' => ['required', 'date_format:Y-m-d'],
         'expiration_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:date_issued'],
-        'sp_resolution_number' => ['required', 'string', 'max:100'],
+        'sp_resolution_number' => ['nullable', 'string', 'max:100'],
         'sp_resolution_approved_date' => ['required', 'date_format:Y-m-d'],
         'entered_and_controlled_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:sp_resolution_approved_date'],
-        'or_number' => ['required', 'string', 'max:100'],
+        'or_number' => ['nullable', 'string', 'max:100'],
     ];
 
     public function details(FranchiseTransaction $transaction): JsonResponse
     {
         abort_unless($transaction->canIssueCertificate(), 404);
 
-        $franchise = $transaction->franchise;
-        $saved = $transaction->certificate_details;
-        $defaults = ($transaction->approval_details ?? []) + [
-            'ttfo_number' => $franchise->ttfo_number,
-            'date_issued' => ($transaction->certificate_issue_date ?? $transaction->renewal?->renewal_date ?? $franchise->date_issued)?->toDateString(),
-            'expiration_date' => ($transaction->renewal?->new_expiration_date ?? $franchise->expiration_date)?->toDateString(),
-        ];
+        $details = $this->availableDetails($transaction);
 
         return response()->json([
-            'details' => Arr::only($saved ?? $defaults, array_keys(self::DETAIL_RULES)),
-            'has_certificate' => $saved !== null,
+            'details' => $details,
+            'has_certificate' => $transaction->status !== 'for_payment' && $transaction->certificate_details !== null,
+            'can_generate' => $this->canGenerate($transaction),
+            'details_complete' => Validator::make($details, self::DETAIL_RULES)->passes(),
         ])->header('Cache-Control', 'private, no-store');
     }
 
-    public function update(Request $request, FranchiseTransaction $transaction): JsonResponse
+    public function update(Request $request, FranchiseTransaction $transaction, AttachmentService $attachments, FranchiseTransactionService $service): JsonResponse
     {
         abort_unless($transaction->canIssueCertificate(), 404);
-        $details = $request->validate(self::DETAIL_RULES);
+        $storedPaths = [];
 
-        DB::transaction(function () use ($transaction, $details): void {
-            $transaction = FranchiseTransaction::query()->lockForUpdate()->findOrFail($transaction->id);
-            abort_unless($transaction->canIssueCertificate(), 404);
-            $transaction->certificate_details = $details + [
-                'franchise' => $transaction->certificate_details['franchise'] ?? $this->franchiseDetails($transaction),
-            ];
-            $transaction->save();
-        });
+        try {
+            $result = DB::transaction(function () use ($request, $transaction, $attachments, $service, &$storedPaths): array {
+                $franchise = Franchise::query()->lockForUpdate()->findOrFail($transaction->franchise_id);
+                $transaction = FranchiseTransaction::query()->lockForUpdate()->findOrFail($transaction->id);
+                if (! $this->canGenerate($transaction)) {
+                    throw ValidationException::withMessages(['status' => 'This transaction cannot generate a new certificate.']);
+                }
 
-        return response()->json(['details' => $details])->header('Cache-Control', 'private, no-store');
+                $input = array_replace($this->availableDetails($transaction), $request->only(array_keys(self::DETAIL_RULES)));
+                $details = Validator::make($input, self::DETAIL_RULES)->validate();
+                $forPayment = $transaction->status === 'for_payment';
+                if ($forPayment) {
+                    $service->validateCertificateDates($transaction, $franchise, $details);
+                }
+                $snapshot = $details + ['franchise' => $this->franchiseDetails($transaction)];
+                $attachments->storeGeneratedPdf(
+                    $transaction->attachments(),
+                    'Franchise Certificate',
+                    Attachment::GENERATED_CERTIFICATE,
+                    $this->renderPdf($transaction, $snapshot),
+                    $storedPaths,
+                );
+
+                $transaction->certificate_details = $snapshot;
+                if ($forPayment) {
+                    $transaction->status = 'ready_to_release';
+                }
+                $transaction->save();
+
+                return [
+                    'details' => $details,
+                    'message' => $forPayment ? 'Certificate saved. Transaction is ready to release.' : 'Certificate saved.',
+                ];
+            });
+        } catch (\Throwable $exception) {
+            Storage::disk('local')->delete($storedPaths);
+
+            throw $exception;
+        }
+
+        return response()->json($result)
+            ->header('Cache-Control', 'private, no-store');
     }
 
-    public function franchise(FranchiseTransaction $transaction): Response
+    private function canGenerate(FranchiseTransaction $transaction): bool
+    {
+        return $transaction->status === 'for_payment'
+            || ($transaction->status === 'approved' && $transaction->certificate_details === null);
+    }
+
+    /** @return array<string, string|null> */
+    private function availableDetails(FranchiseTransaction $transaction): array
+    {
+        $franchise = $transaction->franchise;
+        $defaults = [
+            'ttfo_number' => $franchise->ttfo_number,
+            'date_issued' => ($transaction->certificate_issue_date ?? $transaction->renewal?->renewal_date)?->toDateString(),
+            'expiration_date' => $transaction->renewal?->new_expiration_date?->toDateString(),
+        ];
+
+        return Arr::only(array_replace($defaults, $transaction->approval_details ?? [], $transaction->certificate_details ?? []), array_keys(self::DETAIL_RULES));
+    }
+
+    public function franchise(FranchiseTransaction $transaction): Response|StreamedResponse
     {
         $details = $transaction->certificate_details;
-        abort_unless($transaction->canIssueCertificate() && $details !== null, 404);
+        abort_unless($transaction->canIssueCertificate() && $transaction->status !== 'for_payment' && $details !== null, 404);
 
+        $certificate = $transaction->attachments()->where('document_type', Attachment::GENERATED_CERTIFICATE)->first();
+        if ($certificate !== null) {
+            return Storage::disk($certificate->disk)->response($certificate->path, $certificate->original_name, ['Cache-Control' => 'private, no-store']);
+        }
+
+        abort_unless($transaction->status === 'approved', 404);
+
+        return response($this->renderPdf($transaction, $details), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="franchise-certificate.pdf"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    private function renderPdf(FranchiseTransaction $transaction, array $details): string
+    {
         $franchise = $details['franchise'];
         $name = mb_strtoupper($franchise['name']);
         $vehicle = $franchise['vehicle'];
-        $resolutionNumber = preg_replace('/^No\.\s*/i', '', $details['sp_resolution_number']);
+        $resolutionNumber = preg_replace('/^No\.\s*/i', '', $details['sp_resolution_number'] ?? '');
 
         $pdf = new FPDF('P', 'mm', 'A4');
         $pdf->AddPage();
@@ -133,13 +204,9 @@ class FranchiseCertificate extends Controller
         $pdf->Cell(100, 4, "City Administrator's Office");
         $pdf->SetXY(123, 266);
         $pdf->Cell(15, 4, 'O.R. No.');
-        $this->drawValue($pdf, 52, 4, $details['or_number'], 'B', 9);
+        $this->drawValue($pdf, 52, 4, $details['or_number'] ?? '', 'B', 9);
 
-        return response($pdf->Output('S'), 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="franchise-certificate.pdf"',
-            'Cache-Control' => 'private, no-store',
-        ]);
+        return $pdf->Output('S');
     }
 
     /** @return array{number: string, name: string, address: string, route: string, vehicle: array<string, string|null>} */

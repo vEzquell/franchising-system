@@ -33,8 +33,10 @@ class TransactionCorrectionService
     /** @param list<int> $attachmentIds */
     public function record(FranchiseTransaction $transaction, User $reviewer, string $reason, array $attachmentIds): void
     {
-        if ($transaction->attachments()->whereKey($attachmentIds)->count() !== count($attachmentIds)) {
-            throw ValidationException::withMessages(['flagged_attachments' => 'Select attachments from this transaction.']);
+        $scans = $transaction->attachments()->whereKey($attachmentIds)
+            ->where('document_type', '!=', Attachment::GENERATED_PA)->count();
+        if ($scans !== count($attachmentIds)) {
+            throw ValidationException::withMessages(['flagged_attachments' => 'Select scanned attachments from this transaction.']);
         }
 
         DB::table('transaction_corrections')->insert([

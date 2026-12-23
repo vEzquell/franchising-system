@@ -57,6 +57,40 @@ class TransactionReport
         ]);
     }
 
+    /** @param list<int> $transactionIds */
+    public function rollForward(string $type, int $number, array $transactionIds): void
+    {
+        if ($transactionIds === []) {
+            return;
+        }
+
+        $series = DB::table('transaction_batches')->where('transaction_type', $type);
+        $nextBatches = (clone $series)->where('number', '>', $number)
+            ->whereNull('submitted_at')->whereNull('endorsed_at')
+            ->orderBy('number')->lockForUpdate()->get();
+
+        foreach ($nextBatches as $nextBatch) {
+            $space = max(0, self::BATCH_SIZE - $this->lockedFilingCount($nextBatch->id));
+            if ($space > 0) {
+                FranchiseTransaction::query()->whereKey(array_splice($transactionIds, 0, $space))
+                    ->update(['transaction_batch_id' => $nextBatch->id]);
+            }
+            if ($transactionIds === []) {
+                return;
+            }
+        }
+
+        $batchId = $this->allocateBatch($type);
+        FranchiseTransaction::query()->whereKey($transactionIds)->update(['transaction_batch_id' => $batchId]);
+    }
+
+    public static function readyForEndorsement(FranchiseTransaction $transaction): bool
+    {
+        return $transaction->status === 'ready_to_endorse'
+            && $transaction->first_approved_at !== null
+            && $transaction->second_approved_at !== null;
+    }
+
     private function lockedFilingCount(int $batchId): int
     {
         return FranchiseTransaction::query()->where('transaction_batch_id', $batchId)->lockForUpdate()->pluck('id')->count();
@@ -119,7 +153,7 @@ class TransactionReport
     }
 
     /**
-     * @return array{current_page: int, last_page: int, total: int, transaction_count: int, type_label: string, batch_status: ?string, endorsed_at: ?string, can_endorse: bool, submitted_at: ?string, submitted_by: ?string, transactions: Collection<int, FranchiseTransaction>}
+     * @return array{current_page: int, last_page: int, total: int, transaction_count: int, type_label: string, batch_status: ?string, endorsed_at: ?string, can_endorse: bool, ready_count: int, submitted_at: ?string, submitted_by: ?string, transactions: Collection<int, FranchiseTransaction>}
      */
     public function batch(string $type, int $number, string $status): array
     {
@@ -130,6 +164,9 @@ class TransactionReport
         $transactions = $batch === null ? new Collection : $this->query()->where('transaction_batch_id', $batch->id)->get();
         $submitted = $batch?->submitted_at !== null;
         $endorsed = $batch?->endorsed_at !== null;
+        if ($endorsed) {
+            $transactions = $transactions->whereIn('status', FranchiseTransaction::ENDORSED_STATUSES)->values();
+        }
 
         return [
             'current_page' => $number,
@@ -145,6 +182,7 @@ class TransactionReport
             },
             'endorsed_at' => $endorsed ? Carbon::parse($batch->endorsed_at)->toISOString() : null,
             'can_endorse' => ! $endorsed && self::canEndorse($transactions),
+            'ready_count' => $endorsed ? 0 : $transactions->filter(self::readyForEndorsement(...))->count(),
             'submitted_at' => $submitted ? Carbon::parse($batch->submitted_at)->toISOString() : null,
             'submitted_by' => $batch?->submitted_by === null ? null : DB::table('users')->where('id', $batch->submitted_by)->value('name'),
             'transactions' => $status === '' ? $transactions : $transactions->where('status', $status)->values(),
@@ -154,12 +192,7 @@ class TransactionReport
     /** @param Collection<int, FranchiseTransaction> $transactions */
     public static function canEndorse(Collection $transactions): bool
     {
-        return $transactions->contains('status', 'ready_to_endorse')
-            && $transactions->every(fn (FranchiseTransaction $transaction): bool => match ($transaction->status) {
-                'ready_to_endorse' => $transaction->first_approved_at !== null && $transaction->second_approved_at !== null,
-                'endorsed', 'approved' => true,
-                default => false,
-            });
+        return $transactions->contains(self::readyForEndorsement(...));
     }
 
     /** @return Builder<FranchiseTransaction> */

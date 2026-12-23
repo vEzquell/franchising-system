@@ -63,7 +63,7 @@ class TransactionReportExport
 
             $sheetTypes = '';
             $sheetElements = '';
-            $sheetRelationships = '';
+            $sheetRelationships = '<Relationship Id="rIdStyles" Type="'.self::RELATIONSHIP_NS.'/styles" Target="styles.xml"/>';
             foreach ($names as $index => $name) {
                 $number = $index + 1;
                 $escaped = htmlspecialchars($name, ENT_QUOTES | ENT_XML1 | ENT_SUBSTITUTE, 'UTF-8');
@@ -76,6 +76,7 @@ class TransactionReportExport
                 '[Content_Types].xml' => '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
                     .'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
                     .'<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                    .'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
                     .$sheetTypes.'</Types>',
                 '_rels/.rels' => <<<'XML'
                     <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
@@ -84,6 +85,28 @@ class TransactionReportExport
                     XML,
                 'xl/workbook.xml' => '<workbook xmlns="'.self::SHEET_NS.'" xmlns:r="'.self::RELATIONSHIP_NS.'"><sheets>'.$sheetElements.'</sheets></workbook>',
                 'xl/_rels/workbook.xml.rels' => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'.$sheetRelationships.'</Relationships>',
+                'xl/styles.xml' => <<<'XML'
+                    <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+                        <fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>
+                        <fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
+                        <borders count="2">
+                            <border><left/><right/><top/><bottom/><diagonal/></border>
+                            <border>
+                                <left style="thin"><color rgb="FF808080"/></left>
+                                <right style="thin"><color rgb="FF808080"/></right>
+                                <top style="thin"><color rgb="FF808080"/></top>
+                                <bottom style="thin"><color rgb="FF808080"/></bottom>
+                                <diagonal/>
+                            </border>
+                        </borders>
+                        <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+                        <cellXfs count="2">
+                            <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+                            <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>
+                        </cellXfs>
+                        <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+                    </styleSheet>
+                    XML,
             ];
 
             foreach ($parts as $name => $content) {
@@ -177,6 +200,7 @@ class TransactionReportExport
         $sheet->startElement('row');
         foreach ($row as $value) {
             $sheet->startElement('c');
+            $sheet->writeAttribute('s', '1');
             if (is_int($value)) {
                 $sheet->writeElement('v', (string) $value);
             } else {

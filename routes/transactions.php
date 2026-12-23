@@ -37,8 +37,6 @@ Route::middleware('can:view transactions')->prefix('transactions')->name('transa
         ->middleware('can:process transactions')->name('report-fields.update');
     Route::patch('/{transaction}/status', [FranchiseTransactionController::class, 'updateStatus'])
         ->middleware('can:process transactions')->name('status.update');
-    Route::patch('/{transaction}/approve', [FranchiseTransactionController::class, 'approve'])
-        ->middleware('can:process transactions')->name('approve');
     Route::post('/{transaction}/corrections', [FranchiseTransactionController::class, 'resubmitCorrection'])->name('corrections.resubmit');
     Route::get('/{transaction}/attachments/{attachment}', [FranchiseTransactionController::class, 'download'])->name('attachments.download');
 });

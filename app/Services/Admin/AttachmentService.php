@@ -5,6 +5,8 @@ namespace App\Services\Admin;
 use App\Models\Attachment;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class AttachmentService
 {
@@ -18,6 +20,28 @@ class AttachmentService
                 'document_type' => $upload['document_type'] ?? 'PDF',
             ]);
         }
+    }
+
+    /** @param list<string> $storedPaths */
+    public function storeGeneratedPdf(HasMany $attachments, string $name, string $type, string $pdf, array &$storedPaths): Attachment
+    {
+        $filename = Str::slug($name).'.pdf';
+        $path = 'transaction-attachments/'.Str::uuid().'/'.$filename;
+        $storedPaths[] = $path;
+
+        if (! Storage::disk('local')->put($path, $pdf)) {
+            throw new \RuntimeException('Unable to store generated PDF.');
+        }
+
+        return $attachments->create([
+            'document_name' => $name,
+            'document_type' => $type,
+            'original_name' => $filename,
+            'disk' => 'local',
+            'path' => $path,
+            'mime_type' => 'application/pdf',
+            'size' => strlen($pdf),
+        ]);
     }
 
     public function replace(Attachment $attachment, UploadedFile $file, string $directory, array &$storedPaths): void

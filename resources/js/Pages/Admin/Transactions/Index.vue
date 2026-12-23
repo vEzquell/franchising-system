@@ -1,7 +1,7 @@
 <script setup>
     import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
     import { Head } from '@inertiajs/vue3'
-    import { Layers, FileText, Search, Plus, Eye, ChevronLeft, ChevronRight, ChevronDown, SlidersHorizontal, Printer } from 'lucide-vue-next'
+    import { Layers, FileText, Search, Plus, Eye, ChevronLeft, ChevronRight, ChevronDown, SlidersHorizontal, FileCheck, PackageCheck } from 'lucide-vue-next'
     import AdminPageHeading from '@/Components/AdminPageHeading.vue'
     import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
     import CreateTransaction from './Create.vue'
@@ -11,7 +11,7 @@
     import { transactionTypes } from './transactionTypes'
     import http from '@/lib/http'
 
-    const props = defineProps({ openTransaction: String, myCorrectionsCount: { type: Number, default: 0 }, transactions: { type: Object, required: true }, reportTypes: { type: Array, default: () => [] }, batchNumbers: { type: Array, default: () => [] }, canSubmitBatches: { type: Boolean, default: false }, canPrintCertificates: Boolean, filingAttachmentLimits: { type: Object, required: true }, filters: { type: Object, default: () => ({}) } })
+    const props = defineProps({ openTransaction: String, myCorrectionsCount: { type: Number, default: 0 }, transactions: { type: Object, required: true }, reportTypes: { type: Array, default: () => [] }, batchNumbers: { type: Array, default: () => [] }, canSubmitBatches: { type: Boolean, default: false }, canPrintCertificates: Boolean, canProcessTransactions: Boolean, filingAttachmentLimits: { type: Object, required: true }, filters: { type: Object, default: () => ({}) } })
     const route = inject('route')
     const transactions = ref(props.transactions)
     const reportTypes = ref(props.reportTypes)
@@ -37,10 +37,11 @@
     const reportVersion = ref(0)
     const selectedId = ref(null)
     const certificateDialog = ref(null)
+    const updatingStatus = ref(null)
 
     function show(id) { selectedId.value = id; showOpen.value = true }
     const initialFranchise = ref(null)
-    const statuses = ['pending', 'under_review', 'first_approved', 'ready_to_endorse', 'endorsed', 'approved', 'rejected', 'cancelled']
+    const statuses = ['pending', 'under_review', 'first_approved', 'ready_to_endorse', 'endorsed', 'for_payment', 'ready_to_release', 'released', 'approved', 'rejected', 'cancelled']
     const filterSelectClass = 'block h-10 w-full min-w-0 appearance-none truncate rounded-lg border border-slate-200 bg-white px-3 pr-8 text-sm font-normal text-slate-800 focus:border-brand-600 focus:outline-none focus:ring-3 focus:ring-brand-100 disabled:bg-slate-100 disabled:text-slate-500'
     const filterIconClass = 'pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-slate-500'
     const statusStyles = {
@@ -49,6 +50,9 @@
         first_approved: 'bg-blue-50 text-blue-800 ring-blue-200',
         ready_to_endorse: 'bg-indigo-50 text-indigo-800 ring-indigo-200',
         endorsed: 'bg-indigo-50 text-indigo-800 ring-indigo-200',
+        for_payment: 'bg-amber-50 text-amber-800 ring-amber-200',
+        ready_to_release: 'bg-blue-50 text-blue-800 ring-blue-200',
+        released: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
         approved: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
         rejected: 'bg-rose-50 text-rose-800 ring-rose-200',
         cancelled: 'bg-slate-100 text-slate-700 ring-slate-200',
@@ -113,6 +117,27 @@
         notice.value = message
         reportVersion.value++
         loadTransactions(transactions.value.current_page)
+    }
+
+    function batchEndorsed(message) {
+        if (batch.value === 'latest') batch.value = 'all'
+        statusUpdated(message)
+    }
+
+    async function release(transaction) {
+        if (updatingStatus.value) return
+        updatingStatus.value = transaction.id
+        errorMessage.value = ''
+        try {
+            const status = transaction.status === 'endorsed' ? 'for_payment' : 'released'
+            const { data } = await http.patch(route('transactions.status.update', transaction.id), { status })
+            statusUpdated(data.message)
+        } catch (error) {
+            errorMessage.value = Object.values(error.response?.data?.errors ?? {})[0]?.[0]
+                ?? 'Unable to release the transaction.'
+        } finally {
+            updatingStatus.value = null
+        }
     }
 
     watch(search, () => { clearTimeout(searchTimer); request?.abort(); searchTimer = setTimeout(() => loadTransactions(), 300) })
@@ -289,11 +314,18 @@
                                             <Eye aria-hidden="true" class="size-4" />
                                             
                                         </button>
-                                        <button v-if="canPrintCertificates && transaction.franchise && ['endorsed', 'approved'].includes(transaction.status)"
+                                        <button v-if="canProcessTransactions && transaction.franchise && ['endorsed', 'ready_to_release'].includes(transaction.status)"
                                             type="button" class="admin-page-button mt-1 min-h-9 gap-1.5 rounded-lg px-2.5 text-xs font-semibold"
+                                            :disabled="Boolean(updatingStatus)" :aria-label="transaction.status === 'endorsed' ? 'Release for payment' : 'Release transaction'"
+                                            :title="transaction.status === 'endorsed' ? 'Release for payment' : 'Release transaction'" @click="release(transaction)">
+                                            <PackageCheck aria-hidden="true" class="size-4" />
+                                        </button>
+                                        <button v-if="canPrintCertificates && transaction.franchise && ['for_payment', 'ready_to_release', 'released', 'approved'].includes(transaction.status)"
+                                            type="button" class="admin-page-button mt-1 min-h-9 gap-1.5 rounded-lg px-2.5 text-xs font-semibold"
+                                            :aria-label="transaction.status === 'for_payment' ? 'Generate franchise certificate' : 'View franchise certificate'"
+                                            :title="transaction.status === 'for_payment' ? 'Generate franchise certificate' : 'View franchise certificate'"
                                             @click="certificateDialog.show(transaction)">
-                                            <Printer aria-hidden="true" class="size-4" />
-                                            Print certificate
+                                            <FileCheck aria-hidden="true" class="size-4" />
                                         </button>
                                     </td>
                                 </tr>
@@ -331,8 +363,8 @@
             </div>
         </div>
 
-        <BatchReport v-model:open="reportOpen" :types="typeOptions" :can-submit="canSubmitBatches" :statuses="statuses" :version="reportVersion" @view="show" @endorsed="statusUpdated" />
-        <CertificateDialog v-if="canPrintCertificates" ref="certificateDialog" />
+        <BatchReport v-model:open="reportOpen" :types="typeOptions" :can-submit="canSubmitBatches" :statuses="statuses" :version="reportVersion" @view="show" @endorsed="batchEndorsed" />
+        <CertificateDialog v-if="canPrintCertificates" ref="certificateDialog" @generated="statusUpdated" />
         <ShowTransaction v-model:open="showOpen" :transaction-id="selectedId" @status-updated="statusUpdated" @report-fields-updated="reportVersion++" />
         <CreateTransaction v-model:open="createOpen" :initial-franchise="initialFranchise" :attachment-limits="filingAttachmentLimits" @created="created" />
     </AuthenticatedLayout>

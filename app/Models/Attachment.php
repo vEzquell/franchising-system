@@ -8,6 +8,10 @@ use Illuminate\Validation\ValidationException;
 
 class Attachment extends Model
 {
+    public const string GENERATED_PA = 'Generated Provisional Authority';
+
+    public const string GENERATED_CERTIFICATE = 'Generated Franchise Certificate';
+
     protected $fillable = ['franchise_transaction_id', 'franchise_ownership_id', 'library_franchise_id', 'library_document_key', 'document_type', 'document_name', 'original_name', 'disk', 'path', 'mime_type', 'size', 'reuses_saved_file'];
 
     protected $hidden = ['disk', 'path', 'library_franchise_id', 'library_document_key'];

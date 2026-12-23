@@ -21,7 +21,7 @@ class OwnershipService
         $query = FranchiseOwnership::query()->with(['franchise:id,franchise_number', 'owner:id,first_name,middle_name,last_name,suffix', 'pendingTransfer:id,transfer_details'])
             ->withCount(['attachments' => fn (Builder $query) => $query->when(! $includeTransactionAttachments, fn (Builder $query) => $query->whereNull('franchise_transaction_id'))])
             ->where(fn (Builder $query) => $query->whereNull('pending_transfer_id')
-                ->orWhereHas('pendingTransfer', fn (Builder $transfer) => $transfer->whereNotIn('status', ['approved', 'rejected', 'cancelled'])));
+                ->orWhereHas('pendingTransfer', fn (Builder $transfer) => $transfer->whereNotIn('status', ['approved', 'released', 'rejected', 'cancelled'])));
         foreach (preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY) as $term) {
             $pattern = '%'.$term.'%';
             $query->where(fn (Builder $query) => $query->whereHas('franchise', fn (Builder $query) => $query->where('franchise_number', 'like', $pattern))

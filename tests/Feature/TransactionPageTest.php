@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Attachment;
 use App\Models\Franchise;
 use App\Models\FranchiseOwner;
 use App\Models\FranchiseTransaction;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 uses(RefreshDatabase::class);
 
@@ -274,6 +276,13 @@ test('the all-types Excel report counts and exports matching filings across batc
         expect(array_key_first($sheets))->toBe('Summary');
         expect($sheets)->toHaveKeys(['Renewal', 'Transfer', 'Amendment', 'Application']);
         expect(count($sheets))->toBe(16);
+        $styles = simplexml_load_string($archive->getFromName('xl/styles.xml'));
+        expect((int) $styles->cellXfs->xf[1]['borderId'])->toBe(1);
+        foreach (['left', 'right', 'top', 'bottom'] as $edge) {
+            expect((string) $styles->borders->border[1]->{$edge}['style'])->toBe('thin');
+        }
+        expect($archive->getFromName('xl/_rels/workbook.xml.rels'))->toContain('/relationships/styles" Target="styles.xml"');
+        expect($archive->getFromName('[Content_Types].xml'))->toContain('PartName="/xl/styles.xml"');
         foreach (array_keys($sheets) as $name) {
             expect(mb_strlen($name))->toBeLessThanOrEqual(31);
             expect($name)->not->toMatch('/[\[\]:*?\/\\\\]/');
@@ -281,6 +290,7 @@ test('the all-types Excel report counts and exports matching filings across batc
 
         $rows = function (string $name) use ($archive, $sheets): array {
             $sheet = simplexml_load_string($archive->getFromName('xl/worksheets/sheet'.$sheets[$name].'.xml'));
+            expect($sheet->xpath('//*[local-name()="c" and not(@s="1")]'))->toBe([]);
 
             return array_map(fn (SimpleXMLElement $row): array => array_map(
                 fn (SimpleXMLElement $cell): int|string => isset($cell->v) ? (int) $cell->v : (string) $cell->is->t,
@@ -432,7 +442,7 @@ test('final standalone submission validates the franchise and all detail fields'
         ->assertJsonPath('transaction.approver', null);
 });
 
-test('a renewal requires two independent reviews before final approval records the certificate and resolution', function () {
+test('a renewal requires two independent reviews before payment and release', function () {
     $franchise = Franchise::create(['franchise_number' => 'SC-0001', 'expiration_date' => '2026-11-17']);
     $owner = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
     $transaction = $franchise->transactions()->create([
@@ -445,7 +455,7 @@ test('a renewal requires two independent reviews before final approval records t
     ]);
     $url = protectedRecordRoute('transactions.status.update', $transaction);
     $detailsUrl = protectedRecordRoute('transactions.show', $transaction);
-    $approvalUrl = protectedRecordRoute('transactions.approve', $transaction);
+    $certificateUrl = protectedRecordRoute('transactions.certificate.update', $transaction);
     $approval = [
         ...transactionApprovalDetails($transaction),
         'ttfo_number' => '00-025',
@@ -459,7 +469,7 @@ test('a renewal requires two independent reviews before final approval records t
     $this->staff->givePermissionTo($processPermission);
     $firstReviewer = transactionReviewer();
     $approver = transactionReviewer();
-    $this->patchJson($approvalUrl, $approval)->assertUnprocessable()->assertJsonValidationErrors('status');
+    $this->patchJson($url, ['status' => 'for_payment'])->assertUnprocessable()->assertJsonValidationErrors('status');
 
     foreach (['approved', 'rejected'] as $decision) {
         $this->patchJson($url, ['status' => $decision])->assertUnprocessable()->assertJsonValidationErrors('status');
@@ -486,37 +496,42 @@ test('a renewal requires two independent reviews before final approval records t
     $this->getJson($detailsUrl)->assertOk()
         ->assertJsonPath('transaction.status', 'endorsed')
         ->assertJsonPath('transaction.endorser.id', referenceMatches($approver))
-        ->assertJsonPath('transaction.approved_at', null)
-        ->assertJsonPath('can_approve', true);
+        ->assertJsonPath('transaction.approved_at', null);
     $this->getJson(route('transactions.index', ['status' => 'endorsed']))->assertOk()
         ->assertJsonPath('transactions.data.0.status', 'endorsed');
     expect($franchise->fresh()->date_issued)->toBeNull();
 
     $viewer = transactionReviewer();
     $viewer->revokePermissionTo('process transactions');
-    $this->actingAs($viewer)->getJson($detailsUrl)->assertOk()->assertJsonPath('can_approve', false);
-    $this->patchJson($approvalUrl, $approval)->assertForbidden();
+    $this->actingAs($viewer)->getJson($detailsUrl)->assertOk();
+    $this->patchJson($url, ['status' => 'for_payment'])->assertForbidden();
 
-    $this->actingAs($this->staff)->patchJson($approvalUrl, [])->assertUnprocessable()
-        ->assertJsonValidationErrors(array_keys($approval));
-    $this->patchJson($approvalUrl, [...$approval, 'expiration_date' => '2026-11-17', 'entered_and_controlled_date' => '2026-11-15'])
-        ->assertUnprocessable()->assertJsonValidationErrors(['expiration_date', 'entered_and_controlled_date']);
-    $this->patchJson($approvalUrl, $approval)->assertOk();
-    $this->patchJson($approvalUrl, $approval)->assertUnprocessable()->assertJsonValidationErrors('status');
+    $this->actingAs($this->staff);
+    $this->staff->givePermissionTo(
+        Permission::findOrCreate('view franchise', 'web'),
+        Permission::findOrCreate('view owners', 'web'),
+    );
+    $this->patchJson($url, ['status' => 'for_payment'])->assertOk();
+    $this->patchJson($certificateUrl, [...$approval, 'entered_and_controlled_date' => '2026-11-15'])
+        ->assertUnprocessable()->assertJsonValidationErrors('entered_and_controlled_date');
+    $this->patchJson($certificateUrl, [...$approval, 'expiration_date' => '2026-11-17'])
+        ->assertUnprocessable()->assertJsonValidationErrors('expiration_date');
+    $this->patchJson($certificateUrl, $approval)->assertOk();
+    $this->patchJson($url, ['status' => 'released'])->assertOk();
+    $this->patchJson($url, ['status' => 'released'])->assertUnprocessable()->assertJsonValidationErrors('status');
     $this->getJson($detailsUrl)->assertOk()
         ->assertJsonPath('transaction.creator.name', $this->staff->name)
         ->assertJsonPath('transaction.processor.name', $this->staff->name)
         ->assertJsonPath('transaction.approver.name', $this->staff->name)
         ->assertJsonPath('transaction.approval_details.sp_resolution_number', 'SP-2026-45')
         ->assertJsonPath('transaction.approval_details.sp_resolution_approved_date', '2026-11-16')
-        ->assertJsonPath('transaction.approval_details.entered_and_controlled_date', '2026-11-18')
-        ->assertJsonPath('can_approve', false);
-    $this->getJson(route('transactions.index', ['status' => 'approved']))->assertOk()
+        ->assertJsonPath('transaction.approval_details.entered_and_controlled_date', '2026-11-18');
+    $this->getJson(route('transactions.index', ['status' => 'released']))->assertOk()
         ->assertJsonPath('transactions.data.0.creator.name', $this->staff->name)
         ->assertJsonPath('transactions.data.0.approver.name', $this->staff->name);
 
     $transaction->refresh();
-    expect($transaction->status)->toBe('approved')
+    expect($transaction->status)->toBe('released')
         ->and($transaction->processed_by)->toBe($this->staff->id)
         ->and($transaction->first_approved_by)->toBe($firstReviewer->id)
         ->and($transaction->first_approved_at)->not->toBeNull()
@@ -529,7 +544,7 @@ test('a renewal requires two independent reviews before final approval records t
         ->and($franchise->ttfo_number)->toBe('00-025');
 });
 
-test('an authorized user endorses a batch together after every transaction receives two staff approvals', function () {
+test('a batch endorses only ready filings and carries the rest forward', function () {
     $firstFranchise = Franchise::create(['franchise_number' => 'SC-BATCH-REVIEW-1']);
     $secondFranchise = Franchise::create(['franchise_number' => 'SC-BATCH-REVIEW-2']);
     $firstReviewer = transactionReviewer();
@@ -543,7 +558,7 @@ test('an authorized user endorses a batch together after every transaction recei
 
     $file = fn (Franchise $franchise) => $this->actingAs($this->staff)->postJson(route('transactions.file'), [
         'franchise_id' => recordReference($franchise),
-        'filings' => [['transaction_type' => 'renewal']],
+        'filings' => [['transaction_type' => 'renewal', 'remarks' => $franchise->franchise_number]],
     ])->assertCreated();
     $file($firstFranchise);
     $file($secondFranchise);
@@ -565,45 +580,43 @@ test('an authorized user endorses a batch together after every transaction recei
         ->assertJsonPath('transaction.status', 'ready_to_endorse')
         ->assertJsonPath('transaction.second_approver.id', referenceMatches($secondReviewer))
         ->assertJsonPath('transaction.endorsed_at', null)
-        ->assertJsonPath('next_statuses', [])
-        ->assertJsonPath('can_approve', false);
-    $this->patchJson(protectedRecordRoute('transactions.approve', $first), transactionApprovalDetails($first))
-        ->assertUnprocessable()->assertJsonValidationErrors('status');
-    $this->patchJson($firstStatus, $decision)->assertUnprocessable()->assertJsonValidationErrors('status');
+        ->assertJsonPath('next_statuses', []);
+    $this->patchJson($firstStatus, ['status' => 'for_payment'])->assertUnprocessable()->assertJsonValidationErrors('status');
     $this->patchJson($endorseUrl, $endorsement)->assertForbidden();
-    $this->actingAs($endorser)->getJson(route('transactions.report.index', [...$batchFilters, 'status' => 'ready_to_endorse']))
-        ->assertOk()->assertJsonPath('report.can_endorse', false)->assertJsonCount(1, 'report.data');
-    $this->patchJson($endorseUrl, $endorsement)->assertUnprocessable()->assertJsonValidationErrors('transaction_count');
 
-    $this->actingAs($lastReviewer)->patchJson($secondStatus, $decision)->assertOk()
-        ->assertJsonPath('message', 'Second approval recorded. Transaction is ready to endorse.');
-    $this->getJson($firstDetails)->assertOk()->assertJsonPath('transaction.status', 'ready_to_endorse');
-    $this->getJson(protectedRecordRoute('transactions.show', $second))->assertOk()
-        ->assertJsonPath('transaction.status', 'ready_to_endorse');
     $this->actingAs($endorser)->getJson(route('transactions.report.index', $batchFilters))->assertOk()
         ->assertJsonPath('report.can_endorse', true)
-        ->assertJsonPath('report.endorsed_at', null);
+        ->assertJsonPath('report.ready_count', 1);
     $this->patchJson($endorseUrl, [...$endorsement, 'transaction_count' => 1])
         ->assertUnprocessable()->assertJsonValidationErrors('transaction_count');
-    $this->patchJson($endorseUrl, $endorsement)->assertOk()
-        ->assertJsonPath('message', 'Batch endorsed. Its transactions are ready for final approval.');
+    $this->patchJson($endorseUrl, $endorsement)->assertOk();
     $this->getJson($firstDetails)->assertOk()
         ->assertJsonPath('transaction.status', 'endorsed')
-        ->assertJsonPath('transaction.second_approver.id', referenceMatches($secondReviewer))
-        ->assertJsonPath('transaction.endorser.id', referenceMatches($endorser))
-        ->assertJsonPath('can_approve', true);
-    $this->getJson(protectedRecordRoute('transactions.show', $second))->assertOk()
-        ->assertJsonPath('transaction.status', 'endorsed')
-        ->assertJsonPath('transaction.second_approver.id', referenceMatches($lastReviewer))
-        ->assertJsonPath('transaction.endorser.id', referenceMatches($endorser))
-        ->assertJsonPath('can_approve', true);
+        ->assertJsonPath('transaction.endorser.id', referenceMatches($endorser));
+    expect($second->fresh()->status)->toBe('first_approved');
 
-    $file($firstFranchise);
-    $this->getJson(route('transactions.report.index', ['type' => 'renewal', 'batch' => 1]))->assertOk()
+    $this->getJson(route('transactions.report.index', $batchFilters))->assertOk()
         ->assertJsonPath('report.batch_status', 'endorsed')
-        ->assertJsonPath('report.transaction_count', 2);
-    $this->getJson(route('transactions.report.index', ['type' => 'renewal', 'batch' => 2]))->assertOk()
         ->assertJsonPath('report.transaction_count', 1);
+    $this->getJson(route('transactions.report.index', [...$batchFilters, 'batch' => 2]))->assertOk()
+        ->assertJsonPath('report.data.0.id', referenceMatches($second));
+
+    $this->patchJson($firstStatus, ['status' => 'for_payment'])->assertOk();
+    $excel = $this->get(route('transactions.report.export', [...$batchFilters, 'format' => 'xlsx', 'status' => 'endorsed']))->assertOk();
+    $path = $excel->baseResponse->getFile()->getPathname();
+    try {
+        $archive = new ZipArchive;
+        expect($archive->open($path))->toBeTrue();
+        $sheet = $archive->getFromName('xl/worksheets/sheet1.xml');
+        $archive->close();
+        expect($sheet)->toContain('SC-BATCH-REVIEW-1')->not->toContain('SC-BATCH-REVIEW-2');
+    } finally {
+        unlink($path);
+    }
+
+    $this->actingAs($lastReviewer)->patchJson($secondStatus, $decision)->assertOk();
+    $this->actingAs($endorser)->patchJson($endorseUrl, [...$endorsement, 'batch' => 2, 'transaction_count' => 1])->assertOk();
+    expect($second->fresh()->status)->toBe('endorsed');
 });
 
 test('an independent reviewer can reject a transaction after its first approval', function () {
@@ -651,7 +664,7 @@ test('a returned filing tells its filer which scan to replace and starts review 
     $transaction = $franchise->transactions()->where('transaction_type', 'renewal')->sole();
     $certificate = $transaction->attachments()->where('document_name', 'Franchise Certificate')->sole();
     $orCr = $transaction->attachments()->where('document_name', 'OR CR')->sole();
-    $foreignAttachment = $franchise->transactions()->where('transaction_type', 'amendment')->sole()->attachments()->sole();
+    $foreignAttachment = $franchise->transactions()->where('transaction_type', 'amendment')->sole()->attachments()->where('document_type', 'PDF')->sole();
     $statusUrl = protectedRecordRoute('transactions.status.update', $transaction);
     $detailsUrl = protectedRecordRoute('transactions.show', $transaction);
     $resubmitUrl = protectedRecordRoute('transactions.corrections.resubmit', $transaction);
@@ -828,7 +841,7 @@ test('a filer can add a requested document to a returned transaction that had no
         'status' => 'rejected', 'reason' => 'Please attach the Deed of Conveyance.',
     ])->assertOk();
     $correctionId = $this->getJson($showUrl)->assertOk()
-        ->assertJsonCount(0, 'transaction.attachments')
+        ->assertJsonCount(1, 'transaction.attachments')
         ->assertJsonPath('correction.flagged_attachments', [])
         ->json('correction.id');
     $payload = ['correction_id' => $correctionId, 'remarks' => null];
@@ -843,16 +856,16 @@ test('a filer can add a requested document to a returned transaction that had no
     ]]], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('new_attachments.0.document_name');
     $this->post($resubmitUrl, $payload + $upload(), ['Accept' => 'application/json'])->assertOk();
 
-    $attachment = $transaction->attachments()->sole();
+    $attachment = $transaction->attachments()->where('document_type', 'PDF')->sole();
     Storage::disk('local')->assertExists($attachment->path);
     $this->getJson($showUrl)->assertOk()
         ->assertJsonPath('transaction.status', 'pending')
-        ->assertJsonPath('transaction.attachments.0.document_name', 'Deed of Conveyance')
+        ->assertJsonFragment(['document_name' => 'Deed of Conveyance'])
         ->assertJsonPath('correction.open', false);
     $this->get(protectedRecordRoute('transactions.attachments.download', [$transaction, $attachment]))->assertDownload('deed.pdf');
     $this->post($resubmitUrl, $payload + $upload(), ['Accept' => 'application/json'])
         ->assertUnprocessable()->assertJsonValidationErrors('correction_id');
-    $this->assertDatabaseCount('attachments', 1);
+    $this->assertDatabaseCount('attachments', 2);
 });
 
 test('amendment filings record proposed owner and vehicle details for review', function (string $type) {
@@ -957,14 +970,14 @@ test('multiple transaction types can be filed with named or missing attachments'
 
     $transactions = $franchise->transactions()->get()->keyBy('transaction_type');
     expect($transactions)->toHaveCount(3);
-    expect($transactions['application']->attachments()->count())->toBe(0);
+    expect($transactions['application']->attachments()->where('document_type', 'PDF')->count())->toBe(0);
     foreach ($transactions as $transaction) {
         expect($transaction->status)->toBe('pending')
             ->and($transaction->created_by)->toBe($this->staff->id)
             ->and($transaction->requirements_only)->toBeTrue();
     }
     foreach (['renewal' => 'NBI Clearance', 'amendment' => 'Barangay Clearance'] as $type => $documentName) {
-        $attachment = $transactions[$type]->attachments()->sole();
+        $attachment = $transactions[$type]->attachments()->where('document_type', 'PDF')->sole();
         expect($attachment->document_name)->toBe($documentName)
             ->and($attachment->franchise_ownership_id)->toBeNull();
         Storage::disk('local')->assertExists($attachment->path);
@@ -986,22 +999,22 @@ test('multiple transaction types can be filed with named or missing attachments'
         ->assertJsonPath('next_statuses', ['approved', 'rejected', 'cancelled']);
     approveTransaction($this, $renewalFiling, $superadmin);
     $this->getJson($detailsUrl)->assertOk()
-        ->assertJsonPath('transaction.status', 'approved')
+        ->assertJsonPath('transaction.status', 'released')
         ->assertJsonPath('transaction.processor.id', referenceMatches($this->staff))
         ->assertJsonPath('transaction.approver.id', referenceMatches($superadmin))
         ->assertJsonPath('next_statuses', []);
     expect($renewalFiling->fresh()->approved_at)->not->toBeNull();
-    $renewalAttachment = $renewalFiling->attachments()->sole();
+    $renewalAttachment = $renewalFiling->attachments()->where('document_type', 'PDF')->sole();
     expect($renewalAttachment->franchise_ownership_id)->toBe($ownership->id)
-        ->and($ownership->attachments()->sole()->id)->toBe($renewalAttachment->id)
-        ->and($transactions['amendment']->attachments()->sole()->franchise_ownership_id)->toBeNull();
+        ->and($ownership->attachments()->whereKey($renewalAttachment->id)->sole()->id)->toBe($renewalAttachment->id)
+        ->and($transactions['amendment']->attachments()->where('document_type', 'PDF')->sole()->franchise_ownership_id)->toBeNull();
     $this->get(protectedRecordRoute('ownerships.attachments.download', [$ownership, $renewalAttachment]))->assertDownload('nbi.pdf');
     $franchise->refresh();
     expect($franchise->date_issued->toDateString())->toBe(today()->subYear()->toDateString())
         ->and($franchise->expiration_date->toDateString())->toBe(today()->addYear()->toDateString());
 });
 
-test('a transaction filing with attachments needs an identifiable owner before approval', function () {
+test('a transaction filing with attachments needs an identifiable owner before release', function () {
     Storage::fake('local');
     $this->staff->givePermissionTo(Permission::create(['name' => 'process transactions', 'guard_name' => 'web']));
     $franchise = Franchise::create(['franchise_number' => 'F-NO-OWNER']);
@@ -1016,10 +1029,10 @@ test('a transaction filing with attachments needs an identifiable owner before a
     $this->actingAs(transactionReviewer())->patchJson($url, ['status' => 'approved'])->assertOk();
     $this->actingAs(transactionReviewer())->patchJson($url, ['status' => 'approved'])->assertOk();
     endorseTransactionBatch($this, $transaction);
-    $this->patchJson(protectedRecordRoute('transactions.approve', $transaction), transactionApprovalDetails($transaction))
-        ->assertUnprocessable()->assertJsonValidationErrors('status');
-    expect($transaction->fresh()->status)->toBe('endorsed')
-        ->and($transaction->attachments()->sole()->franchise_ownership_id)->toBeNull();
+    prepareTransactionCertificate($this, $transaction);
+    $this->patchJson($url, ['status' => 'released'])->assertUnprocessable()->assertJsonValidationErrors('status');
+    expect($transaction->fresh()->status)->toBe('ready_to_release')
+        ->and($transaction->attachments()->where('document_name', 'Clearance')->sole()->franchise_ownership_id)->toBeNull();
 });
 
 test('a filing is rejected atomically when an attachment has no document name', function () {
@@ -1064,7 +1077,7 @@ test('a filing accepts a full combined checklist and rejects too many scans', fu
     $this->assertDatabaseCount('franchise_transactions', 0);
 
     $this->post($url, $filingWith(23), ['Accept' => 'application/json'])->assertCreated();
-    $attachments = $franchise->transactions()->sole()->attachments()->orderBy('id')->get();
+    $attachments = $franchise->transactions()->sole()->attachments()->where('document_type', 'PDF')->orderBy('id')->get();
     expect($attachments)->toHaveCount(23);
     expect($attachments->last()->document_name)->toBe('Document 23');
     Storage::disk('local')->assertExists($attachments->last()->path);
@@ -1079,8 +1092,9 @@ test('filings store named attachments for download', function () {
         ]],
     ]], ['Accept' => 'application/json'])->assertCreated();
     $transaction = $franchise->transactions()->sole();
-    $attachment = $transaction->attachments()->sole();
-    expect($attachment->document_name)->toBe('Clearance');
+    $attachment = $transaction->attachments()->where('document_name', 'Clearance')->sole();
+    $authority = $transaction->attachments()->where('document_type', Attachment::GENERATED_PA)->sole();
+    expect(Storage::disk('local')->get($authority->path))->toStartWith('%PDF-');
     $this->get(protectedRecordRoute('transactions.attachments.download', [$transaction, $attachment]))->assertDownload('clearance.pdf');
 });
 
@@ -1105,7 +1119,8 @@ test('the PA purpose includes only the types from the selected filing', function
 
     $readPage = function (FranchiseTransaction $transaction): string {
         $response = $this->get(protectedRecordRoute('transactions.pa', $transaction))->assertOk()->assertHeader('Content-Type', 'application/pdf');
-        $pdf = $response->getContent();
+        $pdf = $response->baseResponse instanceof StreamedResponse
+            ? $response->streamedContent() : $response->getContent();
         expect(preg_match('/<<\/Filter \/FlateDecode \/Length (\d+)>>\nstream\n/', $pdf, $stream, PREG_OFFSET_CAPTURE))->toBe(1);
 
         return gzuncompress(substr($pdf, $stream[0][1] + strlen($stream[0][0]), (int) $stream[1][0]));
@@ -1280,7 +1295,6 @@ test('substitution filing shows the previous and replacement units to both revie
     $transaction = $franchise->transactions()->sole();
     $details = protectedRecordRoute('transactions.show', $transaction);
     $status = protectedRecordRoute('transactions.status.update', $transaction);
-    $approve = protectedRecordRoute('transactions.approve', $transaction);
     $previous->update(['plate_number' => 'UPDATED 123']);
 
     $this->actingAs(transactionReviewer())->getJson($details)->assertOk()
@@ -1300,17 +1314,17 @@ test('substitution filing shows the previous and replacement units to both revie
         ->and($franchise->vehicleAssignments()->current()->sole()->vehicle_id)->toBe($previous->id);
     $this->assertDatabaseCount('vehicles', 2);
 
-    $approval = transactionApprovalDetails($transaction);
+    prepareTransactionCertificate($this, $transaction);
     $assignment->update(['ended_at' => today()]);
-    $this->patchJson($approve, $approval)->assertUnprocessable()->assertJsonValidationErrors('status');
-    expect($transaction->fresh()->status)->toBe('endorsed');
+    $this->patchJson($status, ['status' => 'released'])->assertUnprocessable()->assertJsonValidationErrors('status');
+    expect($transaction->fresh()->status)->toBe('ready_to_release');
     $this->assertDatabaseCount('vehicles', 2);
 
     $assignment->update(['ended_at' => null]);
-    $this->patchJson($approve, $approval)->assertOk();
+    $this->patchJson($status, ['status' => 'released'])->assertOk();
     $transaction->refresh();
     $vehicle = $franchise->vehicleAssignments()->current()->sole()->vehicle;
-    expect($transaction->status)->toBe('approved')
+    expect($transaction->status)->toBe('released')
         ->and($vehicle->id)->toBe($transaction->substitution->new_vehicle_id)
         ->and($vehicle->motor_number)->toBe($replacement['motor_number'])
         ->and($vehicle->mv_file_no)->toBe($replacement['mv_file_no'])
@@ -1425,7 +1439,7 @@ test('a transfer saves the proposed owner and operation details and applies them
     expect($current->owner->only(array_keys($newOwner)))->toBe($newOwner)
         ->and($previousOwnership->fresh()->ended_at->toDateString())->toBe(today()->toDateString())
         ->and($franchise->fresh()->liner_id)->toBe($newLiner->id)
-        ->and($transaction->attachments()->sole()->franchise_ownership_id)->toBe($current->id)
+        ->and($transaction->attachments()->where('document_type', 'PDF')->sole()->franchise_ownership_id)->toBe($current->id)
         ->and($transaction->fresh()->amendment->transfer->new_owner_id)->toBe($current->franchise_owner_id);
     $this->getJson($ownershipsUrl.'?period=upcoming')->assertOk()->assertJsonPath('ownerships.total', 0);
     $this->getJson($ownershipsUrl.'?period=current')->assertOk()
@@ -1456,7 +1470,7 @@ test('rejected or cancelled transfers leave the current owner in place and disap
     'cancelled' => [['status' => 'cancelled']],
 ]);
 
-test('final approval rejects a transfer if the current owner changed after filing', function () {
+test('release rejects a transfer if the current owner changed after filing', function () {
     $franchise = Franchise::create(['franchise_number' => 'F-STALE-TRANSFER']);
     $previous = FranchiseOwner::create(['first_name' => 'Ana', 'last_name' => 'Cruz']);
     $ownership = $previous->ownerships()->create(['franchise_id' => $franchise->id, 'started_at' => today()->subYear()]);
@@ -1474,12 +1488,12 @@ test('final approval rejects a transfer if the current owner changed after filin
     $ownership->update(['ended_at' => today()]);
     $replacement->ownerships()->create(['franchise_id' => $franchise->id, 'started_at' => today()]);
 
-    $this->patchJson(protectedRecordRoute('transactions.approve', $transaction), transactionApprovalDetails($transaction))
-        ->assertUnprocessable()->assertJsonValidationErrors('status');
+    prepareTransactionCertificate($this, $transaction);
+    $this->patchJson($statusUrl, ['status' => 'released'])->assertUnprocessable()->assertJsonValidationErrors('status');
 
     $this->assertDatabaseCount('franchise_owners', 2);
     $this->assertDatabaseCount('franchise_transfers', 0);
-    expect($transaction->fresh()->status)->toBe('endorsed')
+    expect($transaction->fresh()->status)->toBe('ready_to_release')
         ->and($franchise->ownerships()->current()->sole()->franchise_owner_id)->toBe($replacement->id);
 });
 

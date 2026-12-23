@@ -110,7 +110,7 @@ class FranchiseDocuments
         }
 
         $ownershipIds = $franchise->ownerships()->current()->onTimeline()->select('id');
-        $approvedTransactions = $franchise->transactions()->where('status', 'approved')->select('id');
+        $approvedTransactions = $franchise->transactions()->whereIn('status', FranchiseTransaction::COMPLETED_STATUSES)->select('id');
         $attachments = Attachment::query()
             ->where('reuses_saved_file', false)
             ->whereIn('mime_type', ['application/pdf', 'image/jpeg', 'image/png'])

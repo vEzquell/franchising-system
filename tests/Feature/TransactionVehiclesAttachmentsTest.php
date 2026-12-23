@@ -44,7 +44,7 @@ test('application stores vehicle snapshot and private attachments only on final 
     $transaction = $this->franchise->transactions()->sole();
     expect($transaction->status)->toBe('pending')->and($transaction->vehicleDetails->vehicle_details['plate_number'])->toBe('ABC-001')
         ->and($transaction->vehicleDetails->franchise_owner_id)->toBe($this->owner->id);
-    $attachment = $transaction->attachments()->sole();
+    $attachment = $transaction->attachments()->where('document_name', 'Test document')->sole();
     expect($attachment->franchise_ownership_id)->toBe($ownership->id);
     Storage::disk('local')->assertExists($attachment->path);
     $this->assertDatabaseCount('franchise_vehicle_assignments', 0);
@@ -228,7 +228,7 @@ test('ownership transfer can replace the vehicle in the same approval', function
     expect($transaction->status)->toBe('pending')
         ->and($this->franchise->ownerships()->sole()->franchise_owner_id)->toBe($this->owner->id)
         ->and($this->franchise->vehicleAssignments()->sole()->vehicle_id)->toBe($previous->id);
-    $attachment = $transaction->attachments()->sole();
+    $attachment = $transaction->attachments()->where('document_name', 'Test document')->sole();
     expect($attachment->franchise_ownership_id)->toBeNull();
 
     approveTransaction($this, $transaction);
@@ -277,7 +277,7 @@ test('attachment metadata failure rolls back records and removes stored files', 
 test('attachments cannot be downloaded through another transaction or without permission', function () {
     $this->postJson(route('transactions.store'), vehicleApplication($this))->assertCreated();
     $transaction = $this->franchise->transactions()->sole();
-    $attachment = $transaction->attachments()->sole();
+    $attachment = $transaction->attachments()->where('document_name', 'Test document')->sole();
     $other = $this->franchise->transactions()->create(['transaction_type' => 'application', 'date_filed' => today()]);
     $this->get(protectedRecordRoute('transactions.attachments.download', [$other, $attachment]))->assertNotFound();
     $user = User::create(['name' => 'Other', 'username' => 'no-files', 'password' => 'password']);

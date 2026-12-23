@@ -79,8 +79,12 @@ async function updateBatch(action) {
             batch: batch.value,
             transaction_count: report.value.transaction_count,
         })
-        if (endorsing) emit('endorsed', data.message)
-        else await load()
+        if (endorsing) {
+            status.value = ''
+            emit('endorsed', data.message)
+        } else {
+            await load()
+        }
     } catch (error) {
         if (error.response?.status === 422) await load()
         submitError.value = error.response?.data?.errors?.transaction_count?.[0] ?? `Unable to ${action} this batch.`
@@ -168,7 +172,7 @@ onBeforeUnmount(() => request?.abort())
                         <Eye v-else aria-hidden="true" class="h-4 w-4" />
                         {{ previewExcel ? 'Back to batch report' : 'Preview Excel' }}
                     </button>
-                    <a v-if="previewExcel && report?.data.length" :href="excelDownloadUrl" class="admin-page-button px-4 py-2.5 text-sm font-semibold"><Download aria-hidden="true" class="h-4 w-4" /> Download Excel</a>
+                    <a v-if="previewExcel && report?.data.length" :href="excelDownloadUrl" class="admin-page-button px-4 py-2.5 text-sm font-semibold"><Download aria-hidden="true" class="h-4 w-4" /> {{ report.endorsed_at ? 'Download final Excel' : 'Download draft Excel' }}</a>
                     <a v-if="!previewExcel && report?.data.length" :href="pdfPreviewUrl" target="_blank" rel="noopener" class="admin-page-button px-4 py-2.5 text-sm font-semibold"><Eye aria-hidden="true" class="h-4 w-4" /> Preview PDF</a>
                     <a :href="workbookDownloadUrl" class="admin-page-button px-4 py-2.5 text-sm font-semibold" title="All transaction types and batches for the selected filing status"><Download aria-hidden="true" class="h-4 w-4" /> Download Excel (all types)</a>
                 </div>
@@ -183,7 +187,8 @@ onBeforeUnmount(() => request?.abort())
                         <p class="font-semibold capitalize text-slate-800">Batch {{ report.current_page }} · {{ report.batch_status }}</p>
                         <p v-if="report.submitted_at" class="text-slate-600">{{ new Date(report.submitted_at).toLocaleString() }}<span v-if="report.submitted_by"> · {{ report.submitted_by }}</span></p>
                         <p v-if="report.endorsed_at" class="text-slate-600">Endorsed {{ new Date(report.endorsed_at).toLocaleString() }}</p>
-                        <p v-else-if="canShowEndorsement && !report.can_endorse" class="text-slate-600">Every transaction needs two staff approvals before endorsement.</p>
+                        <p v-else-if="canShowEndorsement && !report.can_endorse" class="text-slate-600">At least one transaction needs two staff approvals before endorsement.</p>
+                        <p v-else-if="canShowEndorsement" class="text-slate-600">{{ report.ready_count }} ready to endorse. Filings awaiting approval move to the next available batch.</p>
                         <p v-if="submitError" role="alert" class="mt-1 text-red-700">{{ submitError }}</p>
                     </div>
                     <div v-if="!previewExcel && (canShowEndorsement || canSubmitBatch)" class="flex flex-wrap gap-2">

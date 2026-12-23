@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\PDF;
 
 use App\Http\Controllers\Controller;
+use App\Models\Attachment;
 use App\Models\Franchise;
 use App\Models\FranchiseTransaction;
 use FPDF;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PA extends Controller
 {
@@ -15,7 +18,17 @@ class PA extends Controller
         return $this->renderPdf($franchise, '');
     }
 
-    public function forTransaction(FranchiseTransaction $transaction): Response
+    public function forTransaction(FranchiseTransaction $transaction): Response|StreamedResponse
+    {
+        $saved = $transaction->attachments()->where('document_type', Attachment::GENERATED_PA)->first();
+        if ($saved !== null) {
+            return Storage::disk($saved->disk)->response($saved->path, $saved->original_name, ['Cache-Control' => 'private, no-store']);
+        }
+
+        return $this->renderForTransaction($transaction);
+    }
+
+    public function renderForTransaction(FranchiseTransaction $transaction): Response
     {
         $franchise = $transaction->franchise;
         abort_if($franchise === null, 404);
