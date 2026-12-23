@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Franchise;
+use App\Services\RecordReference;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,7 +16,7 @@ use stdClass;
 
 class FranchiseStickerController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, RecordReference $references): Response
     {
         $currentYear = now('Asia/Manila')->year;
         $filters = $request->validate([
@@ -50,8 +51,16 @@ class FranchiseStickerController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        $franchises->through(function (stdClass $franchise): stdClass {
+        $canFileStickers = $year === $currentYear && $request->user()->can('view transactions');
+        $franchises->through(function (stdClass $franchise) use ($canFileStickers, $references): stdClass {
             $franchise->sticker_number = Franchise::stickerNumberFrom($franchise->franchise_number);
+
+            $franchise->filing_url = $canFileStickers && $franchise->sticker_status !== 'released'
+                ? route('transactions.stickers', [
+                    'create' => 1,
+                    'franchise' => $references->encrypt('franchises', $franchise->id),
+                ])
+                : null;
 
             return $franchise;
         });
@@ -60,6 +69,7 @@ class FranchiseStickerController extends Controller
             'franchises' => $franchises,
             'filters' => ['year' => $year, 'search' => $search, 'status' => $status],
             'currentYear' => $currentYear,
+            'canFileStickers' => $canFileStickers,
             'canProcessStickers' => $year === $currentYear && $request->user()->can('process transactions'),
         ]);
     }
@@ -99,7 +109,7 @@ class FranchiseStickerController extends Controller
             ]);
         }, attempts: 3);
 
-        Inertia::flash('success', 'Replacement requested. Approve a new Sticker transaction to release it.');
+        Inertia::flash('success', 'Replacement requested. File and release a new Sticker transaction.');
 
         return back();
     }

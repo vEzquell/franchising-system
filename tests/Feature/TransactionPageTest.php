@@ -244,6 +244,7 @@ test('the all-types Excel report counts and exports matching filings across batc
         ['renewal', 2, 'approved', 'Second renewal'],
         ['renewal', 2, 'pending', 'Pending renewal'],
         ['transfer', 1, 'approved', 'Approved transfer'],
+        ['sticker', 1, 'approved', 'Legacy sticker'],
     ] as [$type, $number, $status, $remarks]) {
         $batchId = DB::table('transaction_batches')->where(['transaction_type' => $type, 'number' => $number])->value('id')
             ?? DB::table('transaction_batches')->insertGetId(['transaction_type' => $type, 'number' => $number]);
@@ -275,7 +276,8 @@ test('the all-types Excel report counts and exports matching filings across batc
         }
         expect(array_key_first($sheets))->toBe('Summary');
         expect($sheets)->toHaveKeys(['Renewal', 'Transfer', 'Amendment', 'Application']);
-        expect(count($sheets))->toBe(16);
+        expect($sheets)->not->toHaveKey('Sticker');
+        expect(count($sheets))->toBe(15);
         $styles = simplexml_load_string($archive->getFromName('xl/styles.xml'));
         expect((int) $styles->cellXfs->xf[1]['borderId'])->toBe(1);
         foreach (['left', 'right', 'top', 'bottom'] as $edge) {

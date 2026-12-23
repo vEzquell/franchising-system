@@ -1,6 +1,6 @@
 <script setup>
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
-import { ChevronLeft, ChevronRight, RefreshCw, Search, Tags, X } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, Plus, RefreshCw, Search, Tags, X } from 'lucide-vue-next'
 import { inject, reactive, ref, watch } from 'vue'
 import AdminPageHeading from '@/Components/AdminPageHeading.vue'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
@@ -9,6 +9,7 @@ const props = defineProps({
     franchises: { type: Object, required: true },
     filters: { type: Object, required: true },
     currentYear: { type: Number, required: true },
+    canFileStickers: { type: Boolean, required: true },
     canProcessStickers: { type: Boolean, required: true },
 })
 
@@ -61,7 +62,7 @@ function submitReplacement() {
             <section class="admin-panel">
                 <header class="admin-panel-header flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <AdminPageHeading title="Sticker Management" :icon="Tags" :count="franchises.total">
-                        Approving a Sticker transaction records its release.
+                        File sticker applications and track annual releases.
                     </AdminPageHeading>
 
                     <form class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center" @submit.prevent="applyFilters">
@@ -95,7 +96,7 @@ function submitReplacement() {
                                 <th scope="col" class="px-5 py-4 font-semibold">Franchise number</th>
                                 <th scope="col" class="px-5 py-4 font-semibold">Sticker number</th>
                                 <th scope="col" class="px-5 py-4 font-semibold">Release status</th>
-                                <th v-if="canProcessStickers" scope="col" class="px-5 py-4 text-center font-semibold">Actions</th>
+                                <th v-if="canProcessStickers || canFileStickers" scope="col" class="px-5 py-4 text-center font-semibold">Actions</th>
                             </tr>
                         </thead>
                         <tbody class="admin-table-body">
@@ -108,8 +109,12 @@ function submitReplacement() {
                                         {{ statuses[franchise.sticker_status].label }}
                                     </span>
                                 </td>
-                                <td v-if="canProcessStickers" class="px-5 py-4 text-center">
-                                    <button v-if="['released', 'voided'].includes(franchise.record_status)" type="button"
+                                <td v-if="canProcessStickers || canFileStickers" class="px-5 py-4 text-center">
+                                    <Link v-if="franchise.filing_url" :href="franchise.filing_url" class="admin-page-button"
+                                        :aria-label="`File sticker for ${franchise.franchise_number}`">
+                                        <Plus aria-hidden="true" class="size-4" /> File sticker
+                                    </Link>
+                                    <button v-if="canProcessStickers && ['released', 'voided'].includes(franchise.record_status)" type="button"
                                         class="inline-flex rounded-lg bg-brand-100 p-2 text-brand-900 hover:bg-brand-300"
                                         title="Request replacement"
                                         :aria-label="`Request replacement for ${franchise.franchise_number}`" @click="requestReplacement(franchise)">
@@ -118,7 +123,7 @@ function submitReplacement() {
                                 </td>
                             </tr>
                             <tr v-if="!franchises.data.length">
-                                <td :colspan="canProcessStickers ? 4 : 3" class="px-5 py-16 text-center">
+                                <td :colspan="canProcessStickers || canFileStickers ? 4 : 3" class="px-5 py-16 text-center">
                                     <Tags aria-hidden="true" class="mx-auto mb-3 h-10 w-10 text-brand-700" />
                                     <p class="font-medium text-gray-700">No franchises found</p>
                                     <p class="mt-1 text-gray-500">Try another search or filter.</p>

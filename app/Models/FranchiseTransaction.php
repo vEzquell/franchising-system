@@ -14,6 +14,8 @@ use Illuminate\Support\Str;
 
 class FranchiseTransaction extends Model
 {
+    public const array STICKER_RELEASE_STATUSES = ['first_approved', 'ready_to_endorse', 'endorsed', 'for_payment', 'ready_to_release'];
+
     public const array COMPLETED_STATUSES = ['approved', 'released'];
 
     public const array ENDORSED_STATUSES = ['endorsed', 'for_payment', 'ready_to_release', ...self::COMPLETED_STATUSES];
@@ -63,7 +65,8 @@ class FranchiseTransaction extends Model
     {
         $statuses = match ($this->status) {
             'pending' => ['under_review', 'approved', 'rejected', 'cancelled'],
-            'under_review', 'first_approved' => ['approved', 'rejected', 'cancelled'],
+            'under_review' => ['approved', 'rejected', 'cancelled'],
+            'first_approved' => $this->releasesSticker() ? ['rejected', 'cancelled'] : ['approved', 'rejected', 'cancelled'],
             default => [],
         };
 
@@ -138,9 +141,17 @@ class FranchiseTransaction extends Model
             || strcasecmp($this->transaction_type_name, TransactionType::Sticker->label()) === 0;
     }
 
+    public function workflowStatus(): string
+    {
+        return $this->releasesSticker() && in_array($this->status, self::STICKER_RELEASE_STATUSES, true)
+            ? 'ready_to_release'
+            : $this->status;
+    }
+
     public function canIssueCertificate(): bool
     {
-        return $this->franchise_id !== null && in_array($this->status, ['for_payment', 'ready_to_release', ...self::COMPLETED_STATUSES], true);
+        return ! $this->releasesSticker() && $this->franchise_id !== null
+            && in_array($this->status, ['for_payment', 'ready_to_release', ...self::COMPLETED_STATUSES], true);
     }
 
     public function creator(): BelongsTo

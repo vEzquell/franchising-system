@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\FranchiseTransaction;
 use App\Notifications\TransactionActivity;
 use App\Services\RecordReference;
 use Illuminate\Http\JsonResponse;
@@ -48,8 +49,12 @@ class TransactionNotificationController extends Controller
         $alert = (clone $alerts)->firstOrFail();
         $alerts->whereNull('read_at')->update(['read_at' => now()]);
 
-        return to_route('transactions.index', [
-            'open_transaction' => $references->encrypt('franchise_transactions', $alert->data['transaction_id']),
+        $transactionId = $alert->data['transaction_id'];
+        $transaction = FranchiseTransaction::query()->find($transactionId);
+        $page = $transaction?->releasesSticker() ? 'transactions.stickers' : 'transactions.index';
+
+        return to_route($page, [
+            'open_transaction' => $references->encrypt('franchise_transactions', $transactionId),
         ], 303);
     }
 }

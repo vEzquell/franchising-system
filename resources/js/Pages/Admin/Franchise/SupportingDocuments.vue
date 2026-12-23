@@ -40,7 +40,7 @@ onBeforeUnmount(() => request?.abort())
 </script>
 
 <template>
-    <details class="rounded-2xl border border-slate-200 bg-white" @toggle="toggle">
+    <details open class="rounded-2xl border border-slate-200 bg-white" @toggle="toggle">
         <summary class="cursor-pointer px-5 py-4 text-sm font-bold text-slate-900">Supporting documents</summary>
         <p v-if="loading" role="status" class="px-5 pb-4 text-sm text-slate-600">Loading supporting documents…</p>
         <p v-else-if="error" role="alert" class="px-5 pb-4 text-sm text-red-700">
@@ -49,7 +49,12 @@ onBeforeUnmount(() => request?.abort())
         <div v-else-if="data" class="space-y-4 border-t border-slate-100 p-5">
             <ul class="grid gap-x-5 divide-y divide-slate-100 sm:grid-cols-2">
                 <li v-for="requirement in data.requirements" :key="requirement.key" class="flex items-center justify-between gap-3 py-2 text-sm">
-                    <span>{{ requirement.label }}</span>
+                    <div class="min-w-0">
+                        <p>{{ requirement.label }}</p>
+                        <p v-if="data.saved[requirement.key]" class="break-words text-xs text-slate-500">
+                            {{ data.saved[requirement.key].original_name }}
+                        </p>
+                    </div>
                     <button v-if="data.saved[requirement.key]" type="button" :aria-label="'Preview ' + requirement.label"
                         class="shrink-0 font-semibold text-brand-900 underline" @click="show(data.saved[requirement.key])">Preview</button>
                     <span v-else class="shrink-0 text-xs text-slate-500">No saved scan</span>

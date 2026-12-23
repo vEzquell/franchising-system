@@ -1,7 +1,7 @@
 <script setup>
     import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-    import { Head } from '@inertiajs/vue3'
-    import { Layers, FileText, Search, Plus, Eye, ChevronLeft, ChevronRight, ChevronDown, SlidersHorizontal, FileCheck, PackageCheck } from 'lucide-vue-next'
+    import { Head, Link } from '@inertiajs/vue3'
+    import { Layers, FileText, Search, Plus, Eye, ChevronLeft, ChevronRight, ChevronDown, SlidersHorizontal, FileCheck, PackageCheck, Tags } from 'lucide-vue-next'
     import AdminPageHeading from '@/Components/AdminPageHeading.vue'
     import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
     import CreateTransaction from './Create.vue'
@@ -11,15 +11,16 @@
     import { transactionTypes } from './transactionTypes'
     import http from '@/lib/http'
 
-    const props = defineProps({ openTransaction: String, myCorrectionsCount: { type: Number, default: 0 }, transactions: { type: Object, required: true }, reportTypes: { type: Array, default: () => [] }, batchNumbers: { type: Array, default: () => [] }, canSubmitBatches: { type: Boolean, default: false }, canPrintCertificates: Boolean, canProcessTransactions: Boolean, filingAttachmentLimits: { type: Object, required: true }, filters: { type: Object, default: () => ({}) } })
+    const props = defineProps({ stickerOnly: Boolean, openTransaction: String, myCorrectionsCount: { type: Number, default: 0 }, transactions: { type: Object, required: true }, reportTypes: { type: Array, default: () => [] }, batchNumbers: { type: Array, default: () => [] }, canSubmitBatches: { type: Boolean, default: false }, canPrintCertificates: Boolean, canProcessTransactions: Boolean, filingAttachmentLimits: { type: Object, required: true }, filters: { type: Object, default: () => ({}) } })
     const route = inject('route')
+    const pageTitle = computed(() => props.stickerOnly ? 'Sticker Transactions' : 'Transactions')
     const transactions = ref(props.transactions)
     const reportTypes = ref(props.reportTypes)
     const batchNumbers = ref(props.batchNumbers)
     const latestBatch = computed(() => batchNumbers.value.at(-1))
     const filingTypeLabels = new Map(transactionTypes.map(({ value, label }) => [value, label]))
     const typeOptions = computed(() => [
-        ...transactionTypes,
+        ...transactionTypes.filter(({ value }) => value !== 'sticker'),
         ...reportTypes.value.filter(({ value }) => !filingTypeLabels.has(value)),
     ])
     const search = ref(props.filters.search ?? '')
@@ -42,6 +43,7 @@
     function show(id) { selectedId.value = id; showOpen.value = true }
     const initialFranchise = ref(null)
     const statuses = ['pending', 'under_review', 'first_approved', 'ready_to_endorse', 'endorsed', 'for_payment', 'ready_to_release', 'released', 'approved', 'rejected', 'cancelled']
+    const stickerStatuses = ['pending', 'under_review', 'ready_to_release', 'released', 'approved', 'rejected', 'cancelled']
     const filterSelectClass = 'block h-10 w-full min-w-0 appearance-none truncate rounded-lg border border-slate-200 bg-white px-3 pr-8 text-sm font-normal text-slate-800 focus:border-brand-600 focus:outline-none focus:ring-3 focus:ring-brand-100 disabled:bg-slate-100 disabled:text-slate-500'
     const filterIconClass = 'pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-slate-500'
     const statusStyles = {
@@ -58,7 +60,7 @@
         cancelled: 'bg-slate-100 text-slate-700 ring-slate-200',
     }
     const hasBatchFilter = computed(() => batch.value === 'latest' ? latestBatch.value != null : batch.value !== 'all')
-    const hasFilters = computed(() => Boolean(search.value || status.value || type.value || hasBatchFilter.value || corrections.value))
+    const hasFilters = computed(() => Boolean(search.value || status.value || corrections.value || (!props.stickerOnly && (type.value || hasBatchFilter.value))))
 
     const label = value => value ? value.replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase()) : 'Not set'
     const typeLabel = transaction => filingTypeLabels.get(transaction.transaction_type) ?? transaction.transaction_type_name ?? 'Unknown type'
@@ -89,7 +91,7 @@
         loading.value = true
         errorMessage.value = ''
         try {
-            const { data } = await http.get(route('transactions.index'), {
+            const { data } = await http.get(route(props.stickerOnly ? 'transactions.stickers' : 'transactions.index'), {
                 params: { search: search.value, status: status.value, type: type.value, batch: batch.value, corrections: corrections.value ? 1 : 0, page },
                 signal: current.signal,
             })
@@ -124,12 +126,14 @@
         statusUpdated(message)
     }
 
+    const canReleaseForPayment = transaction => !props.stickerOnly && transaction.status === 'endorsed'
+
     async function release(transaction) {
         if (updatingStatus.value) return
         updatingStatus.value = transaction.id
         errorMessage.value = ''
         try {
-            const status = transaction.status === 'endorsed' ? 'for_payment' : 'released'
+            const status = transaction.status === 'ready_to_release' ? 'released' : 'for_payment'
             const { data } = await http.patch(route('transactions.status.update', transaction.id), { status })
             statusUpdated(data.message)
         } catch (error) {
@@ -181,7 +185,7 @@
 </script>
 <template>
     <AuthenticatedLayout>
-        <Head title="Transactions" />
+        <Head :title="pageTitle" />
 
         <div class="admin-page">
             <div class="@container flex w-full min-w-0 flex-1 flex-col gap-5">
@@ -193,17 +197,21 @@
 
                 <section aria-labelledby="transactions-title" class="admin-panel">
                     <header class="admin-panel-header flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                        <AdminPageHeading title="Transactions" title-id="transactions-title" :icon="FileText" :count="transactions.total">
-                            File transactions, track approvals, and review corrections.
+                        <AdminPageHeading :title="pageTitle" title-id="transactions-title" :icon="stickerOnly ? Tags : FileText" :count="transactions.total">
+                            {{ stickerOnly ? 'File sticker applications and track approval and release.' : 'File transactions, track approvals, and review corrections.' }}
                         </AdminPageHeading>
                         <div class="flex flex-wrap items-center gap-3">
-                            <button type="button" class="admin-page-button min-h-10 gap-2 px-4 text-sm font-semibold" @click="reportOpen = true">
+                            <button v-if="!stickerOnly" type="button" class="admin-page-button min-h-10 gap-2 px-4 text-sm font-semibold" @click="reportOpen = true">
                                 <Layers aria-hidden="true" class="size-4" />
                                 Batch Report
                             </button>
-                            <button type="button" class="admin-primary-button min-h-10" @click="openCreate">
+                            <Link v-if="!stickerOnly" :href="route('transactions.stickers')" class="admin-page-button min-h-10">
+                                <Tags aria-hidden="true" class="size-4" />
+                                Sticker Transactions
+                            </Link>
+                            <button type="button" class="admin-primary-button min-h-10" @click="openCreate()">
                                 <Plus aria-hidden="true" class="size-4" />
-                                New Transaction
+                                {{ stickerOnly ? 'New Sticker Transaction' : 'New Transaction' }}
                             </button>
                         </div>
                     </header>
@@ -236,7 +244,7 @@
                                     <input v-model="search" type="search" maxlength="255" placeholder="Search franchise number" class="admin-search h-10 rounded-lg border-slate-200 bg-white pl-9" />
                                 </span>
                             </label>
-                            <label class="block min-w-0 text-sm font-medium text-slate-700">
+                            <label v-if="!stickerOnly" class="block min-w-0 text-sm font-medium text-slate-700">
                                 Transaction type
                                 <span class="relative mt-1.5 block">
                                     <select v-model="type" :class="filterSelectClass">
@@ -246,7 +254,7 @@
                                     <ChevronDown aria-hidden="true" :class="filterIconClass" />
                                 </span>
                             </label>
-                            <label class="block min-w-0 text-sm font-medium text-slate-700">
+                            <label v-if="!stickerOnly" class="block min-w-0 text-sm font-medium text-slate-700">
                                 Batch
                                 <span class="relative mt-1.5 block">
                                     <select v-model="batch" :class="filterSelectClass">
@@ -263,7 +271,7 @@
                                 <span class="relative mt-1.5 block">
                                     <select v-model="status" :disabled="corrections" :class="filterSelectClass">
                                         <option value="">{{ corrections ? 'Needs correction' : 'All statuses' }}</option>
-                                        <option v-for="value in statuses" :key="value" :value="value">{{ label(value) }}</option>
+                                        <option v-for="value in stickerOnly ? stickerStatuses : statuses" :key="value" :value="value">{{ label(value) }}</option>
                                     </select>
                                     <ChevronDown aria-hidden="true" :class="filterIconClass" />
                                 </span>
@@ -292,7 +300,7 @@
                                     </th>
                                     <td class="col-start-1 row-start-2 min-w-0 self-start text-slate-800 @3xl:px-3 @3xl:py-3.5" role="cell">
                                         <span class="block font-medium wrap-anywhere">{{ typeLabel(transaction) }}</span>
-                                        <span class="mt-1 block text-xs text-slate-500">{{ transaction.batch_number == null ? 'No batch' : `Batch ${transaction.batch_number}` }}</span>
+                                        <span v-if="!stickerOnly" class="mt-1 block text-xs text-slate-500">{{ transaction.batch_number == null ? 'No batch' : `Batch ${transaction.batch_number}` }}</span>
                                     </td>
                                     <td class="col-start-2 row-start-2 min-w-0 text-right @3xl:px-3 @3xl:py-3.5 @3xl:text-left" role="cell">
                                         <span class="inline-block rounded-md px-2 py-1 text-xs leading-snug font-semibold ring-1 ring-inset"
@@ -314,10 +322,10 @@
                                             <Eye aria-hidden="true" class="size-4" />
                                             
                                         </button>
-                                        <button v-if="canProcessTransactions && transaction.franchise && ['endorsed', 'ready_to_release'].includes(transaction.status)"
+                                        <button v-if="canProcessTransactions && transaction.franchise && (canReleaseForPayment(transaction) || transaction.status === 'ready_to_release')"
                                             type="button" class="admin-page-button mt-1 min-h-9 gap-1.5 rounded-lg px-2.5 text-xs font-semibold"
-                                            :disabled="Boolean(updatingStatus)" :aria-label="transaction.status === 'endorsed' ? 'Release for payment' : 'Release transaction'"
-                                            :title="transaction.status === 'endorsed' ? 'Release for payment' : 'Release transaction'" @click="release(transaction)">
+                                            :disabled="Boolean(updatingStatus)" :aria-label="canReleaseForPayment(transaction) ? 'Release for payment' : 'Release transaction'"
+                                            :title="canReleaseForPayment(transaction) ? 'Release for payment' : 'Release transaction'" @click="release(transaction)">
                                             <PackageCheck aria-hidden="true" class="size-4" />
                                         </button>
                                         <button v-if="canPrintCertificates && transaction.franchise && ['for_payment', 'ready_to_release', 'released', 'approved'].includes(transaction.status)"
@@ -363,9 +371,9 @@
             </div>
         </div>
 
-        <BatchReport v-model:open="reportOpen" :types="typeOptions" :can-submit="canSubmitBatches" :statuses="statuses" :version="reportVersion" @view="show" @endorsed="batchEndorsed" />
+        <BatchReport v-if="!stickerOnly" v-model:open="reportOpen" :types="typeOptions" :can-submit="canSubmitBatches" :statuses="statuses" :version="reportVersion" @view="show" @endorsed="batchEndorsed" />
         <CertificateDialog v-if="canPrintCertificates" ref="certificateDialog" @generated="statusUpdated" />
         <ShowTransaction v-model:open="showOpen" :transaction-id="selectedId" @status-updated="statusUpdated" @report-fields-updated="reportVersion++" />
-        <CreateTransaction v-model:open="createOpen" :initial-franchise="initialFranchise" :attachment-limits="filingAttachmentLimits" @created="created" />
+        <CreateTransaction v-model:open="createOpen" :sticker-filing="stickerOnly" :initial-franchise="initialFranchise" :attachment-limits="filingAttachmentLimits" @created="created" />
     </AuthenticatedLayout>
 </template>

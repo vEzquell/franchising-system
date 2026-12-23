@@ -146,7 +146,10 @@ const substitutionVehicles = computed(() => {
         },
     ]
 })
-const approvalLabel = () => transaction.value?.first_approved_at ? 'Record second approval' : 'Record first approval'
+const approvalLabel = () => {
+    if (transaction.value?.transaction_type === 'sticker') return 'Approve sticker'
+    return transaction.value?.first_approved_at ? 'Record second approval' : 'Record first approval'
+}
 
 const transactionStatus = computed(() => {
     if (correction.value?.open) return 'Needs correction'
@@ -351,7 +354,7 @@ onBeforeUnmount(() => request?.abort())
                             <dt class="font-semibold text-slate-600">Created by</dt><dd class="break-words">{{ transaction.creator?.name ?? 'Unknown' }}</dd>
                             <dt class="font-semibold text-slate-600">Processed by</dt><dd class="break-words">{{ transaction.processor?.name ?? '—' }}</dd>
                             <template v-if="transaction.first_approved_at">
-                                <dt class="font-semibold text-slate-600">First approval</dt><dd class="break-words">{{ transaction.first_approver?.name ?? 'Unknown' }}</dd>
+                                <dt class="font-semibold text-slate-600"> {{ transaction.transaction_type === 'sticker' ? 'Sticker approval' : 'First approval' }} </dt><dd class="break-words">{{ transaction.first_approver?.name ?? 'Unknown' }}</dd>
                             </template>
                             <template v-if="transaction.second_approved_at">
                                 <dt class="font-semibold text-slate-600">Second approval</dt><dd class="break-words">{{ transaction.second_approver?.name ?? 'Unknown' }}</dd>
@@ -518,8 +521,11 @@ onBeforeUnmount(() => request?.abort())
                             <p v-if="transaction.attachments.length" class="text-slate-600">Select the documents that need rescanning in the attachments list below.</p>
                         </div>
                         <p v-if="reviewRestriction" class="text-gray-600">{{ reviewRestriction }}</p>
-                        <p v-if="selectedStatus === 'approved' && !transaction.first_approved_at" class="text-gray-600">A second staff account must complete the review.</p>
-                        <p v-else-if="selectedStatus === 'approved'" class="text-gray-600">This transaction will be ready to endorse after its second approval.</p>
+                        <p v-if="selectedStatus === 'approved'" class="text-gray-600">
+                            {{ transaction.transaction_type === 'sticker' ? 'Approval makes this sticker ready to release.'
+                                : transaction.first_approved_at ? 'This transaction will be ready to endorse after its second approval.'
+                                : 'A second staff account must complete the review.' }}
+                        </p>
                         <p v-if="statusError" role="alert" class="text-red-600">{{ statusError }}</p>
                     </form>
                     <section v-if="transaction.renewal" class="space-y-2 rounded-xl border border-brand-100 p-4">

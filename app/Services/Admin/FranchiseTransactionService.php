@@ -36,14 +36,14 @@ class FranchiseTransactionService
             }
             $transaction = FranchiseTransaction::query()->lockForUpdate()->findOrFail($transaction->id);
 
-            if ($status === 'for_payment' && $transaction->status === 'endorsed') {
+            if ($status === 'for_payment' && $transaction->status === 'endorsed' && ! $transaction->releasesSticker()) {
                 $transaction->update(['status' => 'for_payment']);
                 $this->notifications->notifyFiler($transaction, $actor, 'Transaction ready for payment');
 
                 return 'Transaction moved to For Payment.';
             }
 
-            if ($status === 'released' && $transaction->status === 'ready_to_release') {
+            if ($status === 'released' && $transaction->workflowStatus() === 'ready_to_release') {
                 $this->release($transaction, $franchise, $actor);
 
                 return 'Transaction released.';
@@ -67,6 +67,16 @@ class FranchiseTransactionService
             if ($status === 'approved' && $transaction->first_approved_at === null) {
                 $transaction->first_approved_by = $actor->id;
                 $transaction->first_approved_at = now();
+                if ($transaction->releasesSticker()) {
+                    $transaction->transaction_batch_id = null;
+                    $transaction->status = 'ready_to_release';
+                    $transaction->save();
+                    $this->notifications->notifyFiler($transaction, $actor, 'Sticker approved. Ready to release');
+                    $this->notifications->notifyReviewers($transaction, $actor, 'Sticker ready to release');
+
+                    return 'Sticker approved. Transaction is ready to release.';
+                }
+
                 $transaction->status = 'first_approved';
                 $transaction->save();
                 $this->notifications->notifyFiler($transaction, $actor, 'First approval recorded');
@@ -160,6 +170,16 @@ class FranchiseTransactionService
 
     private function release(FranchiseTransaction $transaction, Franchise $franchise, User $actor): void
     {
+        if ($transaction->releasesSticker()) {
+            $releasedAt = now();
+            $this->assignReleaseAttachments($transaction);
+            $this->releaseSticker($franchise, $releasedAt, $actor);
+            $transaction->transaction_batch_id = null;
+            $this->recordRelease($transaction, $actor, $releasedAt);
+
+            return;
+        }
+
         $details = $transaction->certificate_details;
         $certificate = $transaction->attachments()->where('document_type', Attachment::GENERATED_CERTIFICATE)->first();
         if ($details === null || $certificate === null || ! Storage::disk($certificate->disk)->exists($certificate->path)) {
@@ -168,15 +188,7 @@ class FranchiseTransactionService
 
         $this->validateCertificateDates($transaction, $franchise, $details);
 
-        $unassigned = $transaction->attachments()->where('reuses_saved_file', false)->whereNull('franchise_ownership_id');
-        $ownershipId = $transaction->attachmentOwnershipId(FranchiseOwnership::query()->onTimeline());
-        if ($ownershipId === null && $transaction->requirements_only && $transaction->transfer_details === null
-            && (clone $unassigned)->whereNotIn('document_type', [Attachment::GENERATED_PA, Attachment::GENERATED_CERTIFICATE])->exists()) {
-            throw ValidationException::withMessages(['status' => 'Assign exactly one franchise owner for the filing date before releasing its attachments.']);
-        }
-        if ($ownershipId !== null) {
-            $unassigned->update(['franchise_ownership_id' => $ownershipId]);
-        }
+        $this->assignReleaseAttachments($transaction);
 
         $franchise->update(Arr::only($details, ['ttfo_number', 'date_issued', 'expiration_date']));
         $transfer = $transaction->transfer_details === null
@@ -185,7 +197,7 @@ class FranchiseTransactionService
         if ($transfer !== null) {
             $upcomingOwnership = $franchise->ownerships()->where('pending_transfer_id', $transaction->id)->lockForUpdate()->first();
             $ownership = app(OwnerService::class)->transfer($franchise, $transfer, $upcomingOwnership);
-            $transaction->attachments()->where('reuses_saved_file', false)->update(['franchise_ownership_id' => $ownership->id]);
+            $transaction->attachments()->where('reuses_saved_file', false)->toBase()->update(['franchise_ownership_id' => $ownership->id]);
         }
         if ($transaction->substitution) {
             app(VehicleService::class)->substitute($franchise, $transaction->substitution);
@@ -193,15 +205,7 @@ class FranchiseTransactionService
             app(VehicleService::class)->substituteFromFiling($franchise, $transaction);
         }
 
-        $approvedAt = now();
-        if ($transaction->releasesSticker()) {
-            $this->releaseSticker($franchise, $approvedAt, $actor);
-        }
-        $transaction->approved_at = $approvedAt;
-        $transaction->approved_by = $actor->id;
         $transaction->approval_details = Arr::except($details, ['franchise', 'or_number']);
-        $transaction->status = 'released';
-        $transaction->save();
 
         Attachment::query()->updateOrCreate([
             'library_franchise_id' => $franchise->id,
@@ -211,6 +215,28 @@ class FranchiseTransactionService
             'document_name' => 'Franchise Certificate',
             'document_type' => 'PDF',
         ]);
+        $this->recordRelease($transaction, $actor, now());
+    }
+
+    private function assignReleaseAttachments(FranchiseTransaction $transaction): void
+    {
+        $unassigned = $transaction->attachments()->where('reuses_saved_file', false)->whereNull('franchise_ownership_id');
+        $ownershipId = $transaction->attachmentOwnershipId(FranchiseOwnership::query()->onTimeline());
+        if ($ownershipId === null && $transaction->requirements_only && $transaction->transfer_details === null
+            && (clone $unassigned)->whereNotIn('document_type', [Attachment::GENERATED_PA, Attachment::GENERATED_CERTIFICATE])->exists()) {
+            throw ValidationException::withMessages(['status' => 'Assign exactly one franchise owner for the filing date before releasing its attachments.']);
+        }
+        if ($ownershipId !== null) {
+            $unassigned->toBase()->update(['franchise_ownership_id' => $ownershipId]);
+        }
+    }
+
+    private function recordRelease(FranchiseTransaction $transaction, User $actor, Carbon $releasedAt): void
+    {
+        $transaction->approved_at = $releasedAt;
+        $transaction->approved_by = $actor->id;
+        $transaction->status = 'released';
+        $transaction->save();
         $this->notifications->notifyFiler($transaction, $actor, 'Transaction released');
     }
 
@@ -276,8 +302,15 @@ class FranchiseTransactionService
             ])
             ->when($correctionFiler !== null, fn (Builder $query) => $query->where('created_by', $correctionFiler)->whereExists($waiting))
             ->when($search !== '', fn (Builder $query) => $query->whereHas('franchise', fn (Builder $query) => $query->where('franchise_number', 'like', '%'.$search.'%')))
-            ->when($status !== '', fn (Builder $query) => $query->where('status', $status))
-            ->when($type !== '', fn (Builder $query) => $query->where('transaction_type', $type))
+            ->when($status !== '', function (Builder $query) use ($status, $type): void {
+                $statuses = $type === TransactionType::Sticker->value && $status === 'ready_to_release'
+                    ? FranchiseTransaction::STICKER_RELEASE_STATUSES : [$status];
+                $query->whereIn('status', $statuses);
+            })
+            ->when($type !== '',
+                fn (Builder $query) => $query->where('transaction_type', $type),
+                fn (Builder $query) => $query->where('transaction_type', '!=', TransactionType::Sticker->value),
+            )
             ->when($batch !== null, fn (Builder $query) => $query->whereIn('transaction_batch_id', $batches->select('id')->where('number', $batch)))
             ->orderByDesc('created_at')->orderByDesc('id')->paginate(10)->withQueryString();
     }
@@ -301,8 +334,8 @@ class FranchiseTransactionService
             DB::transaction(function () use ($franchiseId, $filings, $creator, &$storedPaths): void {
                 $franchise = Franchise::query()->lockForUpdate()->findOrFail($franchiseId);
                 $report = app(TransactionReport::class);
-                $batchIds = collect($filings)->pluck('transaction_type')->sort()->values()
-                    ->mapWithKeys(fn (string $type): array => [$type => $report->allocateBatch($type)]);
+                $batchIds = collect($filings)->pluck('transaction_type')->reject(fn (string $type): bool => $type === TransactionType::Sticker->value)
+                    ->sort()->values()->mapWithKeys(fn (string $type): array => [$type => $report->allocateBatch($type)]);
                 $filingGroupId = Str::uuid()->toString();
 
                 $transactions = [];
@@ -311,7 +344,7 @@ class FranchiseTransactionService
                     $transaction = $franchise->transactions()->create([
                         'filing_group_id' => $filingGroupId,
                         'transaction_type' => $type,
-                        'transaction_batch_id' => $batchIds[$type],
+                        'transaction_batch_id' => $batchIds[$type] ?? null,
                         'remarks' => $filing['remarks'] ?? null,
                         'date_filed' => today()->toDateString(),
                         'status' => 'pending',
@@ -341,7 +374,10 @@ class FranchiseTransactionService
                     if (! empty($filing['reused_attachments'])) {
                         app(FranchiseDocuments::class)->reuse($transaction, $franchise, $creator, $filing['reused_attachments'], $uploads, "filings.{$index}.reused_attachments");
                     }
-                    app(AttachmentService::class)->store($transaction->attachments(), $uploads, 'transaction-attachments/'.$transaction->id, $storedPaths);
+                    $attachmentOwner = $uploads !== [] && $type === TransactionType::Sticker->value
+                        ? $transaction->attachmentOwnershipId(FranchiseOwnership::query()->onTimeline())
+                        : null;
+                    app(AttachmentService::class)->store($transaction->attachments(), $uploads, 'transaction-attachments/'.$transaction->id, $storedPaths, $attachmentOwner);
                     $transactions[] = $transaction;
                 }
 
@@ -521,7 +557,7 @@ class FranchiseTransactionService
                 $typeValue = $data['transaction_type'];
                 $type = TransactionType::tryFrom($typeValue);
                 $franchise = Franchise::query()->lockForUpdate()->findOrFail($franchise->id);
-                $batchId = app(TransactionReport::class)->allocateBatch($typeValue);
+                $batchId = $type === TransactionType::Sticker ? null : app(TransactionReport::class)->allocateBatch($typeValue);
                 $vehicle = null;
                 if (! empty($data['vehicle'])) {
                     $vehicle = app(VehicleService::class)->resolve($data['vehicle']);

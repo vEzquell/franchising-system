@@ -14,9 +14,12 @@
 
     const open = defineModel('open', { type: Boolean, default: false })
     const props = defineProps({
+        stickerFiling: Boolean,
         initialFranchise: { type: Object, default: null },
         attachmentLimits: { type: Object, required: true },
     })
+
+    const generalTransactionTypes = transactionTypes.filter(type => type.value !== 'sticker')
 
     const defaultRemarks = {
         renewal: 'Extension of MTOP Validity',
@@ -95,7 +98,8 @@
     const includesSubstitution = computed(() => selectedTypeValue.value === 'substitution' || selectedType.value?.types?.includes('substitution'))
     const includesTransfer = computed(() => selectedTypeValue.value === 'transfer' || selectedType.value?.types?.includes('transfer'))
     const includesAmendment = computed(() => selectedTypeValue.value === 'amendment' || selectedType.value?.types?.includes('amendment'))
-    const needsFilingDetails = computed(() => includesRenewal.value || includesSubstitution.value || includesTransfer.value || includesAmendment.value)
+    const includesSticker = computed(() => selectedTypeValue.value === 'sticker')
+    const needsFilingDetails = computed(() => includesSticker.value || includesRenewal.value || includesSubstitution.value || includesTransfer.value || includesAmendment.value)
     const detailsFranchiseId = computed(() => open.value && needsFilingDetails.value ? franchise.value?.id : null)
     const previousVehicleOptions = computed(() => (renewalDetails.value?.vehicles ?? []).map(vehicle => ({
         value: vehicle.id,
@@ -281,7 +285,7 @@
                 franchise.value = { ...franchise.value, franchise_number: data.franchise.franchise_number }
             }
         } catch {
-            if (!request.signal.aborted) renewalError.value = 'Unable to load the current franchise and vehicle details.'
+            if (!request.signal.aborted) renewalError.value = 'Unable to load the current franchise, owner, and vehicle details.'
         } finally {
             if (!request.signal.aborted) loadingRenewal.value = false
         }
@@ -315,13 +319,17 @@
     watch(open, async value => {
         await nextTick()
         if (value) {
-            step.value = 1
+            step.value = props.stickerFiling ? 2 : 1
             franchise.value = props.initialFranchise
-            selectedTypeValue.value = ''
+            selectedTypeValue.value = props.stickerFiling ? 'sticker' : ''
             files.value = []
             reportFields.value = {}
             errors.value = {}
             errorMessage.value = ''
+            if (props.stickerFiling && franchise.value) {
+                await goToStep(3)
+                return
+            }
             if (!dialog.value.open) dialog.value.showModal()
             await nextTick()
             stepPanel.value?.querySelector('select')?.focus()
@@ -472,8 +480,8 @@
             <form class="space-y-4" @submit.prevent="submit">
                 <div class="flex items-center justify-between gap-4">
                     <div>
-                        <p class="text-xs text-gray-500">Step {{ step }} of {{ stepLabels.length }}</p>
-                        <h2 id="transaction-flow-title" class="text-lg font-bold text-brand-900">Add Transaction</h2>
+                        <p v-if="!stickerFiling" class="text-xs text-gray-500">Step {{ step }} of {{ stepLabels.length }}</p>
+                        <h2 id="transaction-flow-title" class="text-lg font-bold text-brand-900"> {{ stickerFiling ? 'New Sticker Transaction' : 'Add Transaction' }} </h2>
                     </div>
                     <button type="button" :disabled="saving" aria-label="Close transaction" class="rounded-lg p-2 hover:bg-brand-50 disabled:opacity-50" @click="close"><X class="h-5 w-5" /></button>
                 </div>
@@ -488,7 +496,7 @@
                             class="w-full rounded-xl border border-brand-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-800 focus:border-brand-600 focus:outline-2 focus:outline-brand-200 disabled:opacity-60"
                         >
                             <option value="" disabled>Select a transaction type</option>
-                            <option v-for="type in transactionTypes" :key="type.value" :value="type.value">{{ type.label }}</option>
+                            <option v-for="type in generalTransactionTypes" :key="type.value" :value="type.value">{{ type.label }}</option>
                         </select>
                         <p v-if="typeError" role="alert" class="text-sm text-red-600">{{ typeError }}</p>
                     </template>
@@ -496,7 +504,7 @@
                 </fieldset>
                 <div class="flex justify-end gap-3 border-t border-brand-50 pt-4">
                     <button type="button" class="admin-page-button" @click="close">Cancel</button>
-                    <button v-if="step === 2" type="button" class="admin-page-button" @click="goToStep(1)">Back</button>
+                    <button v-if="step === 2 && !stickerFiling" type="button" class="admin-page-button" @click="goToStep(1)">Back</button>
                     <button type="submit" :disabled="!selectedType || (step === 2 && !franchise)" class="admin-primary-button">Next</button>
                 </div>
             </form>
@@ -515,11 +523,12 @@
                     <fieldset ref="typePanel" tabindex="-1" :disabled="saving" class="min-w-0 space-y-4">
                         <p v-if="errorMessage" role="alert" class="rounded-xl bg-red-50 p-3 text-sm text-red-700">{{ errorMessage }}</p>
                         <template v-if="needsFilingDetails">
-                            <p v-if="loadingRenewal" role="status" class="text-sm text-slate-600">Loading franchise and vehicle details...</p>
+                            <p v-if="loadingRenewal" role="status" class="text-sm text-slate-600">Loading franchise, owner, and vehicle details...</p>
                             <p v-else-if="renewalError" role="alert" class="text-sm text-red-700">{{ renewalError }}</p>
                             <RenewalDetails
-                                v-else-if="includesRenewal && renewalDetails"
+                                v-else-if="(includesRenewal || includesSticker) && renewalDetails"
                                 v-model="renewalFields"
+                                :read-only="includesSticker"
                                 :details="renewalDetails"
                                 :errors="activeFieldErrors"
                                 :franchise-reference="franchise.id"

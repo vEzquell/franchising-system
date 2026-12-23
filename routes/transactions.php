@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route;
 // Transaction Management
 Route::middleware('can:view transactions')->prefix('transactions')->name('transactions.')->group(function () {
     Route::get('/', [FranchiseTransactionController::class, 'index'])->name('index');
+    Route::get('/stickers', [FranchiseTransactionController::class, 'index'])->name('stickers');
     Route::get('/franchises', [FranchiseTransactionController::class, 'franchises'])->name('franchises');
     Route::get('/franchises/{franchise}/renewal-details', [FranchiseTransactionController::class, 'renewalDetails'])->name('renewal-details');
     Route::get('/franchises/{franchise}/options', [FranchiseTransactionController::class, 'options'])->name('options');

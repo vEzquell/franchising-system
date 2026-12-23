@@ -34,23 +34,24 @@ class FranchiseDocuments
     ];
 
     private const array EXTRA = [
+        'inspection_form' => 'Inspection Form',
         'affidavit_of_undertaking' => 'Affidavit of Undertaking',
         'valid_government_id_previous_owner' => 'Valid Government ID of Previous Owner',
         'deed_of_conveyance' => 'Deed of Conveyance',
         '4_sides_photo_of_vehicle' => '4 Sides Photo of Vehicle',
     ];
 
-    private const array VEHICLE_DOCUMENTS = ['lto_or_cr', 'insurance_policy'];
+    private const array VEHICLE_DOCUMENTS = ['lto_or_cr', 'insurance_policy', 'inspection_form', '4_sides_photo_of_vehicle'];
 
     /** @return list<array{key: string, label: string}> */
     public function requirements(?string $type): array
     {
-        $keys = $type === null ? array_keys(self::STANDARD) : [];
+        $keys = $type === null ? array_keys(self::STANDARD + self::EXTRA) : [];
         if (in_array($type, TransactionType::RENEWAL_FILING_TYPES, true)) {
             $keys = [...array_keys(self::STANDARD), '4_sides_photo_of_vehicle'];
         }
         if ($type === TransactionType::Sticker->value) {
-            $keys = ['lto_or_cr', 'cedula', 'toda_certificate', 'drivers_license', 'government_id'];
+            $keys = ['inspection_form', 'original_franchise_certificate', 'lto_or_cr', 'cedula', 'toda_certificate', 'drivers_license', 'government_id'];
         }
         if (in_array($type, TransactionType::TRANSFER_FILING_TYPES, true)) {
             array_push($keys, 'provisional_authority', 'affidavit_of_undertaking', 'lto_or_cr', 'valid_government_id_previous_owner', 'deed_of_conveyance');
@@ -94,7 +95,7 @@ class FranchiseDocuments
                 && Storage::disk($attachment->disk)->exists($attachment->path))
             ->keyBy('library_document_key');
 
-        $keys = array_keys(self::STANDARD);
+        $keys = array_column($this->requirements(null), 'key');
         if ($type !== null) {
             $keys = array_intersect($keys, $requiredKeys);
             if (in_array($type, TransactionType::TRANSFER_FILING_TYPES, true)) {
@@ -111,11 +112,17 @@ class FranchiseDocuments
 
         $ownershipIds = $franchise->ownerships()->current()->onTimeline()->select('id');
         $approvedTransactions = $franchise->transactions()->whereIn('status', FranchiseTransaction::COMPLETED_STATUSES)->select('id');
+        $activeFilings = $franchise->transactions()
+            ->whereNotIn('status', [...FranchiseTransaction::COMPLETED_STATUSES, 'rejected', 'cancelled'])->select('id');
+        $generatedTypes = [Attachment::GENERATED_PA, Attachment::GENERATED_CERTIFICATE];
         $attachments = Attachment::query()
             ->where('reuses_saved_file', false)
             ->whereIn('mime_type', ['application/pdf', 'image/jpeg', 'image/png'])
-            ->where(function (Builder $query) use ($approvedTransactions, $ownershipIds, $user): void {
-                $query->where(fn (Builder $approved): Builder => $approved->whereIn('franchise_transaction_id', $approvedTransactions)
+            ->where(function (Builder $query) use ($approvedTransactions, $activeFilings, $generatedTypes, $ownershipIds, $user): void {
+                $query->where(fn (Builder $filed): Builder => $filed
+                    ->where(fn (Builder $filings): Builder => $filings->whereIn('franchise_transaction_id', $approvedTransactions)
+                        ->orWhere(fn (Builder $active): Builder => $active->whereIn('franchise_transaction_id', $activeFilings)
+                            ->whereNotIn('document_type', $generatedTypes)))
                     ->where(fn (Builder $ownership): Builder => $ownership->whereNull('franchise_ownership_id')
                         ->orWhereIn('franchise_ownership_id', $ownershipIds)));
                 if ($user->can('view ownerships')) {
@@ -130,7 +137,19 @@ class FranchiseDocuments
                 && $attachment->created_at?->toDateString() < $vehicleSince) {
                 continue;
             }
-            if (in_array($key, $keys, true) && ! $saved->has($key) && Storage::disk($attachment->disk)->exists($attachment->path)) {
+            if (! in_array($key, $keys, true)) {
+                continue;
+            }
+
+            $current = $saved->get($key);
+            $isFiledScan = $attachment->franchise_transaction_id !== null
+                && ! in_array($attachment->document_type, $generatedTypes, true);
+            if ($current !== null && (! $isFiledScan
+                || [$attachment->updated_at, $attachment->id] <= [$current->updated_at, $current->id])) {
+                continue;
+            }
+
+            if (Storage::disk($attachment->disk)->exists($attachment->path)) {
                 $saved->put($key, $attachment);
             }
         }
@@ -209,6 +228,7 @@ class FranchiseDocuments
         $key = preg_replace('/[^a-z0-9]/', '', strtolower($name));
 
         return match ($key) {
+            'inspectionform', 'vehicleinspectionform' => 'inspection_form',
             'provisionalauthority', 'probationalauthority', 'probationaryauthority' => 'provisional_authority',
             'originalfranchise', 'franchisecertificate', 'originalfranchisecertificate' => 'original_franchise_certificate',
             'ltoorcr', 'ltoorcrauthorization', 'orcr' => 'lto_or_cr',

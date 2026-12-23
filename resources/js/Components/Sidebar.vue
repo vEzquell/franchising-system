@@ -1,7 +1,7 @@
 
 <script setup>
 import { Link, usePage } from '@inertiajs/vue3'
-import { computed, inject } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 
 import {
     LayoutDashboard,
@@ -11,6 +11,7 @@ import {
     Settings,
     LogOut,
     X,
+    ChevronDown,
     ChevronRight,
     ShieldCheck,
     Shield,
@@ -56,7 +57,8 @@ if (typeof route !== 'function') {
     )
 }
 
-// Navigation menus using Laravel named routes
+const canOpen = menu => route().has(menu.routeName) && can(menu.permission)
+
 const menus = computed(() => [
     {
         name: 'Dashboard',
@@ -72,9 +74,21 @@ const menus = computed(() => [
     },
     {
         name: 'Stickers',
-        routeName: 'stickers.index',
         icon: Tags,
-        permission: 'view stickers',
+        children: [
+            {
+                name: 'Sticker Management',
+                routeName: 'stickers.index',
+                icon: Tags,
+                permission: 'view stickers',
+            },
+            {
+                name: 'Sticker Transactions',
+                routeName: 'transactions.stickers',
+                icon: FileText,
+                permission: 'view transactions',
+            },
+        ].filter(canOpen),
     },
     {
         name: 'Transactions',
@@ -124,21 +138,29 @@ const menus = computed(() => [
         icon: Settings,
         permission: 'view settings',
     },
-].filter(menu => route().has(menu.routeName) && can(menu.permission)))
+].filter(menu => menu.children ? menu.children.length > 0 : canOpen(menu)))
 
-// Check active route
-const isActive = (routeName) => {
-    if (route().current(routeName)) {
-        return true
+const activeMenu = computed(() => {
+    const ziggy = page.props.ziggy
+    const location = new URL(page.url, ziggy.url)
+    const currentRoute = route(undefined, undefined, undefined, { ...ziggy, location }).current()
+    if (!currentRoute) return undefined
+
+    const links = menus.value.flatMap(menu => menu.children ?? [menu])
+    const exactMatch = links.find(({ routeName }) => routeName === currentRoute)
+    if (exactMatch) return exactMatch.routeName
+
+    return links
+        .filter(({ routeName }) => currentRoute.startsWith(routeName.replace(/\.index$/, '') + '.'))
+        .sort((first, second) => second.routeName.length - first.routeName.length)[0]?.routeName
+})
+
+const stickersExpanded = ref(false)
+watch(activeMenu, current => {
+    if (['stickers.index', 'transactions.stickers'].includes(current)) {
+        stickersExpanded.value = true
     }
-
-    // Match nested resource routes, e.g. permissions.create
-    const prefix = routeName.endsWith('.index')
-        ? routeName.slice(0, -'.index'.length)
-        : routeName
-
-    return route().current(`${prefix}.*`)
-}
+}, { immediate: true })
 
 // Close sidebar
 const closeSidebar = () => {
@@ -244,66 +266,49 @@ const closeSidebar = () => {
                 Main Menu
             </p>
 
-            <!-- Menu Items -->
-            <div class="space-y-1">
-                <Link
-                    v-for="menu in menus"
-                    :key="menu.routeName"
-                    :href="route(menu.routeName)"
-                    @click="closeSidebar"
-                    :aria-current="
-                        isActive(menu.routeName)
-                            ? 'page'
-                            : undefined
-                    "
-                    class="
-                        group relative
-                        flex items-center gap-3
-                        px-3 py-2.5
-                        rounded-xl
-                        text-sm font-medium
-                        transition-all duration-200
-                    "
-                    :class="
-                        isActive(menu.routeName)
-                            ? 'bg-brand-500 text-brand-950 shadow-lg shadow-brand-950/30'
-                            : 'text-brand-100 hover:bg-white/10 hover:text-white'
-                    "
-                >
-                    <!-- Active Indicator -->
-                    <span
-                        v-if="isActive(menu.routeName)"
-                        class="
-                            absolute left-0 top-1/2
-                            -translate-y-1/2
-                            w-1 h-6 bg-brand-950
-                            rounded-r-full
-                        "
-                    ></span>
+            <ul class="space-y-1">
+                <li v-for="menu in menus" :key="menu.routeName ?? menu.name">
+                    <button
+                        v-if="menu.children"
+                        type="button"
+                        :aria-expanded="stickersExpanded"
+                        aria-controls="sticker-sidebar-links"
+                        class="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-brand-100 transition-colors hover:bg-white/10 hover:text-white"
+                        @click="stickersExpanded = !stickersExpanded"
+                    >
+                        <component :is="menu.icon" aria-hidden="true" class="size-[18px] shrink-0 text-brand-300 group-hover:text-white" />
+                        <span class="flex-1">{{ menu.name }}</span>
+                        <ChevronDown aria-hidden="true" class="size-4 shrink-0 transition-transform" :class="{ 'rotate-180': stickersExpanded }" />
+                    </button>
 
-                    <!-- Menu Icon -->
-                    <component
-                        :is="menu.icon"
-                        class="w-[18px] h-[18px] shrink-0"
-                        :class="
-                            isActive(menu.routeName)
-                                ? 'text-brand-950'
-                                : 'text-brand-300 group-hover:text-white'
-                        "
-                    />
-
-                    <!-- Menu Name -->
-                    <span class="flex-1 truncate">
-                        {{ menu.name }}
-                    </span>
-
-                    <!-- Active Chevron -->
-                    <ChevronRight
-                        v-if="isActive(menu.routeName)"
-                        class="w-4 h-4 text-brand-950"
-                    />
-                </Link>
-            </div>
+                    <div v-show="!menu.children || stickersExpanded"
+                         :id="menu.children ? 'sticker-sidebar-links' : undefined"
+                         :class="{ 'mt-1 ml-5 space-y-1 border-l border-white/15 pl-2': menu.children }">
+                        <Link
+                            v-for="link in menu.children ?? [menu]"
+                            :key="link.routeName"
+                            :href="route(link.routeName)"
+                            :aria-current="activeMenu === link.routeName ? 'page' : undefined"
+                            class="group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200"
+                            :class="activeMenu === link.routeName
+                                ? 'bg-brand-500 text-brand-950 shadow-lg shadow-brand-950/30'
+                                : 'text-brand-100 hover:bg-white/10 hover:text-white'"
+                            @click="closeSidebar"
+                        >
+                            <span v-if="activeMenu === link.routeName" aria-hidden="true"
+                                  class="absolute top-1/2 left-0 h-6 w-1 -translate-y-1/2 rounded-r-full bg-brand-950"></span>
+                            <component
+                                :is="link.icon"
+                                aria-hidden="true"
+                                class="size-[18px] shrink-0"
+                                :class="activeMenu === link.routeName ? 'text-brand-950' : 'text-brand-300 group-hover:text-white'"
+                            />
+                            <span class="flex-1 truncate">{{ link.name }}</span>
+                            <ChevronRight v-if="activeMenu === link.routeName" aria-hidden="true" class="size-4 shrink-0 text-brand-950" />
+                        </Link>
+                    </div>
+                </li>
+            </ul>
         </nav>
 
         <!-- Bottom Section -->

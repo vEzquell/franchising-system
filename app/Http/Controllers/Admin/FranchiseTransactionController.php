@@ -22,6 +22,7 @@ use App\Services\Admin\TransactionReport;
 use App\Services\Admin\TransactionReportExport;
 use App\Services\RecordReference;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
@@ -77,6 +78,7 @@ class FranchiseTransactionController extends Controller
             $transfer['new_owner'] = Arr::except($transfer['new_owner'], ['address', 'contact_number']);
         }
         $data = $this->references->serialize($transaction);
+        $data['status'] = $transaction->workflowStatus();
         $data['attachments'] = $transaction->attachments->map(fn (Attachment $attachment): array => [
             ...$this->references->serialize($attachment),
             'document_key' => $documents->key($attachment),
@@ -225,7 +227,7 @@ class FranchiseTransactionController extends Controller
     private function reportFilters(Request $request): array
     {
         return $request->validate([
-            'type' => TransactionType::INPUT_RULES,
+            'type' => [...TransactionType::INPUT_RULES, Rule::notIn([TransactionType::Sticker->value])],
             'batch' => ['sometimes', 'integer', 'min:1', 'max:4294967295'],
             'status' => ['nullable', Rule::in(self::STATUSES)],
         ]);
@@ -365,7 +367,7 @@ class FranchiseTransactionController extends Controller
     {
         return [
             ...$this->references->serialize($attachment),
-            'saved_at' => $attachment->library_franchise_id !== null ? $attachment->updated_at : $attachment->created_at,
+            'saved_at' => $attachment->updated_at,
             'preview_url' => route('transactions.documents.download', [
                 'franchise' => $this->references->encrypt('franchises', $franchise->id),
                 'attachment' => $this->references->encrypt('attachments', $attachment->id),
@@ -386,8 +388,9 @@ class FranchiseTransactionController extends Controller
         ]);
     }
 
-    public function index(Request $request, FranchiseTransactionService $service, TransactionReport $report, TransactionCorrectionService $corrections): Response|JsonResponse
+    public function index(Request $request, FranchiseTransactionService $service, TransactionReport $report, TransactionCorrectionService $corrections): Response|JsonResponse|RedirectResponse
     {
+        $stickerOnly = $request->routeIs('transactions.stickers');
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:255'],
             'status' => ['nullable', Rule::in(self::STATUSES)],
@@ -401,9 +404,13 @@ class FranchiseTransactionController extends Controller
         ]);
         $search = trim($filters['search'] ?? '');
         $status = $filters['status'] ?? '';
-        $type = $filters['type'] ?? '';
-        $batchNumbers = $report->batchNumbers($type);
-        $batchFilter = $filters['batch'] ?? 'latest';
+        $type = $stickerOnly ? TransactionType::Sticker->value : ($filters['type'] ?? '');
+        if (! $stickerOnly && $type === TransactionType::Sticker->value) {
+            return to_route('transactions.stickers', Arr::except($request->query(), ['type', 'batch']));
+        }
+
+        $batchNumbers = $stickerOnly ? [] : $report->batchNumbers($type);
+        $batchFilter = $stickerOnly ? 'all' : ($filters['batch'] ?? 'latest');
         $batchFilter = is_numeric($batchFilter) ? (int) $batchFilter : $batchFilter;
         $batch = match ($batchFilter) {
             'latest' => Arr::last($batchNumbers),
@@ -415,19 +422,25 @@ class FranchiseTransactionController extends Controller
         $openTransaction = $request->query('open_transaction');
         $data = [
             'transactions' => $service->paginate($search, $status, $correctionsOnly ? $filerId : null, $type, $batch)
-                ->through($this->references->serialize(...)),
+                ->through(fn (FranchiseTransaction $transaction): array => [
+                    ...$this->references->serialize($transaction),
+                    'status' => $transaction->workflowStatus(),
+                ]),
+            'stickerOnly' => $stickerOnly,
             'filters' => ['search' => $search, 'status' => $status, 'corrections' => $correctionsOnly, 'type' => $type, 'batch' => $batchFilter],
             'batchNumbers' => $batchNumbers,
             'openTransaction' => $this->references->decrypt('franchise_transactions', $openTransaction) === null ? null : $openTransaction,
-            'myCorrectionsCount' => FranchiseTransaction::query()->where('created_by', $filerId)->whereExists($corrections->waiting())->count(),
+            'myCorrectionsCount' => FranchiseTransaction::query()->where('created_by', $filerId)
+                ->where('transaction_type', $stickerOnly ? '=' : '!=', TransactionType::Sticker->value)
+                ->whereExists($corrections->waiting())->count(),
             'filingAttachmentLimits' => [
                 'files' => FileFranchiseTransactionsRequest::MAX_ATTACHMENTS,
                 'totalMegabytes' => FileFranchiseTransactionsRequest::MAX_TOTAL_ATTACHMENT_MEGABYTES,
             ],
             'canSubmitBatches' => $request->user()->can('submit indorsement'),
             'canProcessTransactions' => $request->user()->can('process transactions'),
-            'canPrintCertificates' => $request->user()->can(['process transactions', 'view franchise', 'view owners']),
-            'reportTypes' => $report->types(),
+            'canPrintCertificates' => ! $stickerOnly && $request->user()->can(['process transactions', 'view franchise', 'view owners']),
+            'reportTypes' => $stickerOnly ? [] : $report->types(),
         ];
 
         return $request->wantsJson() ? response()->json($data) : Inertia::render('Admin/Transactions/Index', $data);

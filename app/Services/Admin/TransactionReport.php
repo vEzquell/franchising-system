@@ -100,6 +100,7 @@ class TransactionReport
     public function batchNumbers(string $type): array
     {
         return DB::table('transaction_batches')
+            ->where('transaction_type', '!=', TransactionType::Sticker->value)
             ->when($type !== '', fn ($query) => $query->where('transaction_type', $type))
             ->distinct()->orderBy('number')->pluck('number')
             ->map(fn ($number): int => (int) $number)->all();
@@ -122,6 +123,7 @@ class TransactionReport
             ];
         }
 
+        unset($options[TransactionType::Sticker->value]);
         usort($options, fn (array $first, array $second): int => strcmp($first['label'], $second['label']));
 
         return $options;

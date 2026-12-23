@@ -80,12 +80,16 @@ function approveTransaction(TestCase $test, FranchiseTransaction $transaction, ?
     $finalReviewer ??= transactionReviewer();
     $url = protectedRecordRoute('transactions.status.update', $transaction);
     $test->actingAs(transactionReviewer())->patchJson($url, ['status' => 'approved'])->assertOk();
-    $test->actingAs(transactionReviewer())->patchJson($url, ['status' => 'approved'])->assertOk();
-    if ($transaction->transaction_batch_id !== null) {
-        endorseTransactionBatch($test, $transaction);
+    if (! $transaction->releasesSticker()) {
+        $test->actingAs(transactionReviewer())->patchJson($url, ['status' => 'approved'])->assertOk();
+        if ($transaction->transaction_batch_id !== null) {
+            endorseTransactionBatch($test, $transaction);
+        }
     }
     $test->actingAs($finalReviewer);
-    prepareTransactionCertificate($test, $transaction);
+    if (! $transaction->releasesSticker()) {
+        prepareTransactionCertificate($test, $transaction);
+    }
     $test->patchJson($url, ['status' => 'released'])->assertOk();
     if ($original instanceof User) {
         $test->actingAs($original);
@@ -100,7 +104,9 @@ function prepareTransactionCertificate(TestCase $test, FranchiseTransaction $tra
         Permission::findOrCreate('view franchise', 'web'),
         Permission::findOrCreate('view owners', 'web'),
     );
-    $test->patchJson(protectedRecordRoute('transactions.status.update', $transaction), ['status' => 'for_payment'])->assertOk();
+    if ($transaction->fresh()->status !== 'for_payment') {
+        $test->patchJson(protectedRecordRoute('transactions.status.update', $transaction), ['status' => 'for_payment'])->assertOk();
+    }
     $test->patchJson(protectedRecordRoute('transactions.certificate.update', $transaction), $details ?? transactionApprovalDetails($transaction))->assertOk();
 }
 
