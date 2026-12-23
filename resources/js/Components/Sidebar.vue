@@ -155,10 +155,18 @@ const activeMenu = computed(() => {
         .sort((first, second) => second.routeName.length - first.routeName.length)[0]?.routeName
 })
 
-const stickersExpanded = ref(false)
+const stickerMenuStorageKey = 'franchising.sidebar.stickers'
+const stickerMenuState = ref(globalThis.sessionStorage?.getItem(stickerMenuStorageKey) ?? null)
+const stickersExpanded = computed(() => stickerMenuState.value === 'open')
+
+function setStickersExpanded(expanded) {
+    stickerMenuState.value = expanded ? 'open' : 'closed'
+    globalThis.sessionStorage?.setItem(stickerMenuStorageKey, stickerMenuState.value)
+}
+
 watch(activeMenu, current => {
-    if (['stickers.index', 'transactions.stickers'].includes(current)) {
-        stickersExpanded.value = true
+    if (stickerMenuState.value === null && ['stickers.index', 'transactions.stickers'].includes(current)) {
+        setStickersExpanded(true)
     }
 }, { immediate: true })
 
@@ -274,7 +282,7 @@ const closeSidebar = () => {
                         :aria-expanded="stickersExpanded"
                         aria-controls="sticker-sidebar-links"
                         class="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-brand-100 transition-colors hover:bg-white/10 hover:text-white"
-                        @click="stickersExpanded = !stickersExpanded"
+                        @click="setStickersExpanded(!stickersExpanded)"
                     >
                         <component :is="menu.icon" aria-hidden="true" class="size-[18px] shrink-0 text-brand-300 group-hover:text-white" />
                         <span class="flex-1">{{ menu.name }}</span>

@@ -75,7 +75,7 @@
     const renewalFields = ref({})
     const substitutionFields = ref({})
     const transferFields = ref({})
-    const emptyAmendment = () => ({ owner_id: '', owner: {}, vehicle_id: '', vehicle: {} })
+    const emptyAmendment = () => ({ owner_id: '', owner: {} })
     const amendmentFields = ref(emptyAmendment())
     const newOwnerFields = [
         { key: 'first_name', label: 'First name', required: true },
@@ -272,10 +272,8 @@
                     renewalFields.value.mv_file_no = ''
                 }
                 renewalDetails.value = data
-                for (const [group, targets] of Object.entries({ owner: data.amendment_owners ?? [], vehicle: data.vehicles })) {
-                    if (!targets.some(target => target.id === amendmentFields.value[`${group}_id`])) {
-                        amendmentFields.value[`${group}_id`] = ''
-                    }
+                if (amendmentFields.value.owner_id && !data.amendment_owners?.some(owner => owner.id === amendmentFields.value.owner_id)) {
+                    amendmentFields.value = emptyAmendment()
                 }
                 if (includesTransfer.value) {
                     transferFields.value.liner_id = data.liners.find(liner =>
@@ -420,25 +418,20 @@
             }
         }
         if (includesAmendment.value) {
-            let hasAmendment = false
-            for (const group of ['owner', 'vehicle']) {
-                const target = amendmentFields.value[`${group}_id`]
-                const changes = Object.entries(amendmentFields.value[group]).filter(([, value]) => value?.trim())
-                if (!changes.length) continue
-                if (!target) {
-                    errors.value = { [`filings.0.amendment_details.${group}_id`]: `Select a current ${group} to amend.` }
-                    return
-                }
-
-                hasAmendment = true
-                payload.append(`${prefix}[amendment_details][${group}_id]`, target)
-                for (const [field, value] of changes) {
-                    payload.append(`${prefix}[amendment_details][${group}][${field}]`, value.trim())
-                }
-            }
-            if (!hasAmendment) {
-                errors.value = { 'filings.0.amendment_details': 'Enter at least one proposed owner or vehicle change.' }
+            const { owner_id, owner } = amendmentFields.value
+            const changes = Object.entries(owner).filter(([, value]) => value?.trim())
+            if (!changes.length) {
+                errors.value = { 'filings.0.amendment_details': 'Enter at least one proposed owner change.' }
                 return
+            }
+            if (!owner_id) {
+                errors.value = { 'filings.0.amendment_details.owner_id': 'Select a current owner to amend.' }
+                return
+            }
+
+            payload.append(`${prefix}[amendment_details][owner_id]`, owner_id)
+            for (const [field, value] of changes) {
+                payload.append(`${prefix}[amendment_details][owner][${field}]`, value.trim())
             }
         }
         if (loadingDocuments.value || documentError.value) return
