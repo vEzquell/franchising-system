@@ -57,7 +57,7 @@ class FranchiseDocuments
             array_push($keys, 'provisional_authority', 'affidavit_of_undertaking', 'lto_or_cr', 'valid_government_id_previous_owner', 'deed_of_conveyance');
         }
         if (in_array($type, TransactionType::SUBSTITUTION_FILING_TYPES, true)) {
-            array_push($keys, 'provisional_authority', 'affidavit_of_undertaking', 'lto_or_cr', 'deed_of_conveyance', 'insurance_policy', '4_sides_photo_of_vehicle');
+            array_push($keys, 'provisional_authority','original_franchise_certificate', 'affidavit_of_undertaking', 'lto_or_cr', 'deed_of_conveyance', 'insurance_policy', '4_sides_photo_of_vehicle');
         }
 
         $labels = self::STANDARD + self::EXTRA;
