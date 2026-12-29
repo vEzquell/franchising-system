@@ -79,7 +79,18 @@ class FranchiseTransactionController extends Controller
         }
         $data = $this->references->serialize($transaction);
         $data['status'] = $transaction->workflowStatus();
-        $data['attachments'] = $transaction->attachments->map(fn (Attachment $attachment): array => [
+        $flagged = ($correction['open'] ?? false) ? $correction['flagged_attachments'] : [];
+        $visibleIds = [];
+        $groups = $transaction->attachments->groupBy(fn (Attachment $attachment): string => $documents->key($attachment) ?? 'attachment-'.$attachment->id);
+        foreach ($groups as $group) {
+            $required = $group->filter(fn (Attachment $attachment): bool => in_array($this->references->encrypt('attachments', $attachment->id), $flagged, true));
+            if ($required->isNotEmpty()) {
+                array_push($visibleIds, ...$required->modelKeys());
+            } else {
+                $visibleIds[] = $group->sortBy([['updated_at', 'desc'], ['id', 'desc']])->first()->id;
+            }
+        }
+        $data['attachments'] = $transaction->attachments->only($visibleIds)->values()->map(fn (Attachment $attachment): array => [
             ...$this->references->serialize($attachment),
             'document_key' => $documents->key($attachment),
             'can_rescan' => $attachment->document_type !== Attachment::GENERATED_PA,
