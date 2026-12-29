@@ -54,7 +54,7 @@ class FranchiseDocuments
             $keys = ['inspection_form', 'original_franchise_certificate', 'lto_or_cr', 'cedula', 'toda_certificate', 'drivers_license', 'government_id'];
         }
         if (in_array($type, TransactionType::TRANSFER_FILING_TYPES, true)) {
-            array_push($keys, 'provisional_authority','original_franchise_certificate', 'affidavit_of_undertaking', 'lto_or_cr', 'valid_government_id_previous_owner', 'deed_of_conveyance');
+            array_push($keys, 'provisional_authority','original_franchise_certificate', 'affidavit_of_undertaking', 'lto_or_cr','government_id', 'valid_government_id_previous_owner', 'deed_of_conveyance');
         }
         if (in_array($type, TransactionType::SUBSTITUTION_FILING_TYPES, true)) {
             array_push($keys, 'provisional_authority','original_franchise_certificate', 'affidavit_of_undertaking', 'lto_or_cr', 'deed_of_conveyance', 'insurance_policy', '4_sides_photo_of_vehicle');
